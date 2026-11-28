@@ -694,7 +694,7 @@ function RedesTab() {
 
       <Section
         title="Información para el asistente"
-        desc="Lo consulta el asistente con IA (Sofía) cuando un cliente pregunta por WhatsApp fuera de horario. Si lo dejás vacío, no responde sobre eso y deriva a una persona."
+        desc="Lo consulta el asistente con IA (Sofía) cuando un cliente pregunta por WhatsApp fuera de horario. Si lo dejás vacío, no responde sobre eso y deriva a una persona. La financiación, si la dejás vacía, se toma sola de los planes de la plantilla de Presupuestos (siempre al día); si escribís algo acá, tiene prioridad."
       >
         <div className="grid gap-4">
           <TextField
@@ -702,7 +702,7 @@ function RedesTab() {
             textarea
             value={socials.financing}
             onChange={(v) => setSocials({ financing: v })}
-            placeholder="Ej.: Financiamos hasta el 70% en 12, 24 o 36 cuotas con DNI y recibo de sueldo."
+            placeholder="Vacío = se usan los planes de la plantilla de Presupuestos. Ej.: Financiamos hasta el 70% en 12, 24 o 36 cuotas con DNI y recibo de sueldo."
           />
           <TextField
             label="Toma de usados / permuta"

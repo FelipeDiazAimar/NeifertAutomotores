@@ -21,9 +21,11 @@ const texto = (v) => String(v ?? '').trim()
 
 /**
  * @param {{ socials?: object, categories?: { label: string }[] }} contenido  las filas de contenido_sitio
+ * @param {object} [contenido.presupuesto]  los datos de la plantilla de presupuestos (crm.presupuesto_plantilla.datos): de ahí sale la
+ *   financiación cuando en Admin no se cargó un texto propio
  * @param {string} web  dirección de la página (https://...), o ''
  */
-export function armarNegocio({ socials, categories } = {}, web = '') {
+export function armarNegocio({ socials, categories, presupuesto } = {}, web = '') {
   const s = { ...POR_DEFECTO }
   for (const [clave, valor] of Object.entries(socials && typeof socials === 'object' ? socials : {})) if (texto(valor)) s[clave] = texto(valor)
   const categorias = (Array.isArray(categories) ? categories : []).map((c) => texto(c?.label)).filter(Boolean)
@@ -43,9 +45,37 @@ export function armarNegocio({ socials, categories } = {}, web = '') {
     categorias: categorias.length ? categorias : CATEGORIAS_POR_DEFECTO,
     // Lo carga el negocio en Admin → Contenido → Redes y contacto → "Información para el asistente". Sin cargar no se
     // manda: la IA no tiene que inventar condiciones de financiación ni de toma de usados.
-    ...(texto(s.financing) ? { financiacion: texto(s.financing) } : {}),
+    // Si no hay texto propio, se arma con los planes de la plantilla de presupuestos (así no queda desactualizado cuando cambian).
+    ...(texto(s.financing) || financiacionDePresupuesto(presupuesto) ? { financiacion: texto(s.financing) || financiacionDePresupuesto(presupuesto) } : {}),
     ...(texto(s.tradeIn) ? { permuta: texto(s.tradeIn) } : {}),
   }
+}
+
+/**
+ * La financiación que el negocio ofrece en sus presupuestos, como texto para que la IA la cuente: los planes de la plantilla
+ * (entrega + cuotas), la seña y lo que incluye. '' si la plantilla no tiene ningún plan cargado. Los montos son los de los
+ * presupuestos vigentes: dependen de la unidad, y la IA tiene que decir que los confirma un asesor.
+ */
+export function financiacionDePresupuesto(datos) {
+  if (!datos || typeof datos !== 'object') return ''
+  // En la plantilla quedan palabras repetidas ("Fijas Fijas") y espacios de más.
+  const limpio = (t) => texto(t).replace(/\s+/g, ' ').replace(/\b(\p{L}+)(\s+\1\b)+/giu, '$1')
+  const planes = (Array.isArray(datos.financiacion) ? datos.financiacion : [])
+    .map((p) => [limpio(p?.entrega), limpio(p?.cuotas)])
+    .filter(([entrega, cuotas]) => entrega && cuotas)
+    .map(([entrega, cuotas]) => `- ${entrega} y ${cuotas}`)
+  if (!planes.length) return ''
+  const partes = [
+    'Planes de financiación de los presupuestos vigentes (los montos exactos dependen de la unidad: un asesor los confirma):',
+    ...planes,
+  ]
+  const condiciones = limpio(datos.condiciones)
+  if (condiciones) partes.push(`Condiciones: ${condiciones}`)
+  const incluye = limpio(datos.incluye)
+  if (incluye) partes.push(`El presupuesto incluye: ${incluye}.`)
+  const patentamiento = limpio(datos.patentamientoTexto)
+  if (patentamiento) partes.push(patentamiento)
+  return partes.join('\n').slice(0, 1500)
 }
 
 /* ===== ¿Está abierto el salón? =====

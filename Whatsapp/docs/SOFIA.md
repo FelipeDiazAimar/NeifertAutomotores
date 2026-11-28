@@ -57,6 +57,10 @@ El servidor declara estas herramientas en `GET /api/bot/herramientas` (hasta 8, 
 | `verificar_horario` | Si el salón está abierto un día y una hora (hora de Argentina) y cuándo abre si está cerrado | `dia` (hoy, mañana, un día de la semana o una fecha), `hora` |
 | `enviar_fotos_vehiculo` | Manda hasta 5 fotos nuevas del auto (JPEG de 1280 px como máximo, hasta 10 por auto) | `id` (sale de la búsqueda) |
 
+La **financiación** que informa `consultar_negocio` se toma de la plantilla de Presupuestos (`crm.presupuesto_plantilla`: planes de
+entrega + cuotas, seña, lo que incluye y patentamiento), así que siempre está al día; un texto cargado en Admin → Contenido →
+Redes y contacto → *Información para el asistente* tiene prioridad. La **toma de usados** solo sale de ese texto.
+
 Las **reglas** que viajan con las herramientas le dicen a la IA cómo usarlas: consultar y no responder de memoria; usar
 `ranking_vehiculos` para los superlativos; sacar el `id` de un auto solo de la búsqueda; verificar el horario antes de
 confirmar una visita; no inventar financiación.
