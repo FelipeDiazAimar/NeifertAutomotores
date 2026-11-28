@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   ResponsiveContainer,
@@ -68,23 +68,25 @@ export default function VehicleAnalytics({ range = {} }) {
   // Eventos históricos de antes de la unificación de catálogos pueden traer
   // un vehiculo_id que ya no existe (apuntaba a la tabla vieja); en vez de
   // mostrar el UUID crudo, se etiquetan como no disponibles.
-  const shortName = (id) => nameById[id] || 'Vehículo no disponible'
+  const shortName = useCallback((id) => nameById[id] || 'Vehículo no disponible', [nameById])
 
-  const r = { from: range.from ?? null, to: range.to ?? null }
+  const desde = range.from ?? null
+  const hasta = range.to ?? null
+  const r = useMemo(() => ({ from: desde, to: hasta }), [desde, hasta])
   const { data: real } = useEventStats(r)
   const realViews = real?.totals.views
   const realConversions = real?.totals.conversions
   const realSales = real?.totals.sales
   const realConvRate =
     real && real.totals.views > 0 ? (real.totals.conversions / real.totals.views) * 100 : null
-  const bySource = useMemo(() => aggregateBySource(r), [r.from, r.to])
-  const stats = useMemo(() => aggregateStats(r), [r.from, r.to])
-  const srcByVeh = useMemo(() => aggregateSourceByVehicleId(r), [r.from, r.to])
-  const funnelMap = useMemo(() => funnelByVehicleId(r), [r.from, r.to])
-  const series = useMemo(() => timeSeries(r), [r.from, r.to])
-  const tot = useMemo(() => totals(r), [r.from, r.to])
-  const shareTot = useMemo(() => shareTotals(r), [r.from, r.to])
-  const shareSeries = useMemo(() => shareTimeSeries(r), [r.from, r.to])
+  const bySource = useMemo(() => aggregateBySource(r), [r])
+  const stats = useMemo(() => aggregateStats(r), [r])
+  const srcByVeh = useMemo(() => aggregateSourceByVehicleId(r), [r])
+  const funnelMap = useMemo(() => funnelByVehicleId(r), [r])
+  const series = useMemo(() => timeSeries(r), [r])
+  const tot = useMemo(() => totals(r), [r])
+  const shareTot = useMemo(() => shareTotals(r), [r])
+  const shareSeries = useMemo(() => shareTimeSeries(r), [r])
 
   const topIds = useMemo(
     () =>
@@ -103,7 +105,7 @@ export default function VehicleAnalytics({ range = {} }) {
         SOURCES.forEach((s) => (row[s] = src[s] || 0))
         return row
       }),
-    [topIds, srcByVeh, nameById]
+    [topIds, srcByVeh, shortName]
   )
 
   const topBarData = useMemo(
@@ -113,7 +115,7 @@ export default function VehicleAnalytics({ range = {} }) {
         vistas: stats[id].views,
         consultas: stats[id].conversions,
       })),
-    [topIds, stats, nameById]
+    [topIds, stats, shortName]
   )
 
   // "Top vehículos" y "Procedencia × vehículo" en base a eventos reales
@@ -136,7 +138,7 @@ export default function VehicleAnalytics({ range = {} }) {
       vistas: realByVehicle[id].views,
       consultas: realByVehicle[id].conversions,
     }))
-  }, [realTopIds, realByVehicle, nameById])
+  }, [realTopIds, realByVehicle, shortName])
 
   const realStackedData = useMemo(() => {
     if (!realTopIds) return null
@@ -146,7 +148,7 @@ export default function VehicleAnalytics({ range = {} }) {
       SOURCES.forEach((s) => (row[s] = src[s] || 0))
       return row
     })
-  }, [realTopIds, realSourceByVehicle, nameById])
+  }, [realTopIds, realSourceByVehicle, shortName])
 
   const topVehiclesData = realTopBarData ?? topBarData
   const stackedChartData = realStackedData ?? stackedData

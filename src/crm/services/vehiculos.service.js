@@ -1,5 +1,6 @@
 import { supabase } from '@/services/supabaseClient'
 import { registrar } from './eventos.service.js'
+import { terminoBusqueda } from '@/crm/lib/busqueda'
 
 const db = () => supabase.schema('crm')
 
@@ -23,7 +24,7 @@ export async function listar({
       { count: 'exact' },
     )
 
-  const b = busqueda.trim()
+  const b = terminoBusqueda(busqueda)
   if (b) q = q.or(BUSQUEDA_CAMPOS.map((c) => `${c}.ilike.%${b}%`).join(','))
 
   if (filtros.estado?.length) q = q.in('estado', filtros.estado)
@@ -71,7 +72,7 @@ export async function listarTodoStock({ busqueda = '', filtros = {} } = {}) {
       .from('vehiculos')
       .select('marca, modelo, version, anio, km, moneda, precio_contado, precio_canje, duenio_nombre, duenio_apellido, duenio_contacto, estado, es_0km')
 
-    const b = busqueda.trim()
+    const b = terminoBusqueda(busqueda)
     if (b) q = q.or(BUSQUEDA_CAMPOS.map((c) => `${c}.ilike.%${b}%`).join(','))
 
     if (filtros.estado?.length) q = q.in('estado', filtros.estado)
@@ -101,7 +102,7 @@ export async function listarTodoStock({ busqueda = '', filtros = {} } = {}) {
 export async function contarPorEstado({ busqueda = '', filtros = {} } = {}) {
   let q = db().from('vehiculos').select('estado, peritajes(id), gestoria(estado)')
 
-  const b = busqueda.trim()
+  const b = terminoBusqueda(busqueda)
   if (b) q = q.or(BUSQUEDA_CAMPOS.map((c) => `${c}.ilike.%${b}%`).join(','))
 
   if (filtros.tipo?.length) q = q.in('tipo', filtros.tipo)

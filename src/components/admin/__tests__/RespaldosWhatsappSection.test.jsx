@@ -11,7 +11,8 @@ const ITEMS = [
 ]
 vi.mock('@/crm/services/usuarios.service', () => ({ respaldosWhatsapp: async () => ({ ok: true, items: ITEMS }) }))
 
-const { default: Seccion, diaArgentina } = await import('../RespaldosWhatsappSection.jsx')
+const { default: Seccion } = await import('../RespaldosWhatsappSection.jsx')
+const { diaArgentina } = await import('@/lib/diaArgentina')
 const montar = () =>
   render(
     <QueryClientProvider client={new QueryClient()}>

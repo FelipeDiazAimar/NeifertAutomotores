@@ -1,11 +1,11 @@
 import { useNavigate } from 'react-router-dom'
-import { toast } from 'sonner'
 import { ChevronDown, Plus, Share2, Link2, Eye, EyeOff } from 'lucide-react'
 import Badge from '@/components/common/Badge'
 import EstadoStrip from './EstadoStrip'
 import VehiculoThumb from './VehiculoThumb'
 import { lineaSpecs, precioFmt, estadoVariant, estadoLabel } from '@/crm/lib/formatVehiculo'
 import { shareOrCopy } from '@/lib/share'
+import { copiarEnlace } from '@/crm/lib/copiarEnlace'
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
 } from '@/components/ui/dropdown-menu'
@@ -48,16 +48,6 @@ function IconBtn({ icon: Icon, label, onClick }) {
       <Icon size={14} />
     </button>
   )
-}
-
-export async function copiarEnlace(v) {
-  const url = `${window.location.origin}/catalogo/${v.id}`
-  try {
-    await navigator.clipboard.writeText(url)
-    toast.success('Link copiado al portapapeles')
-  } catch {
-    toast.error('No se pudo copiar el link')
-  }
 }
 
 export default function VehiculoTable({ filas, onCambiarEstado, onCambiarPublicado, seleccionados = [], enSeleccion = false, onToggleSeleccion }) {

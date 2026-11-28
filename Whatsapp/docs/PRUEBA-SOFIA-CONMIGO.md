@@ -52,7 +52,12 @@ Ajustes → **Dispositivos vinculados → Vincular un dispositivo**, y escaneás
 | `¿Tienen algún 0 km?` | Solo 0 km. |
 | `Busco algo por menos de 15 mil dólares` | Solo autos de ese precio. |
 | `¿Hasta qué hora atienden y dónde están?` | Horarios y dirección de la web. |
+| `¿Cuál es el auto más barato?` / `¿y el más caro?` | Usa el ranking (pesos y dólares juntos), no el primero de la lista. |
+| `¿Puedo pasar mañana a las 10?` | Verifica el horario: confirma si está abierto o dice cuándo abre. |
+| `Mandame fotos de la primera pickup usada` y después `más fotos` (varias veces) | Llegan las fotos; cada pedido trae otras nuevas y, cuando se acaban, avisa que no hay más (nunca repite). |
 | `¿Financian?` / `¿Toman mi usado?` | Lo que cargaste en el Admin. |
+| Un contacto que ya habló con una persona del negocio, y escribe `¿cuánto me dijeron que era la Hilux?` | Sofía retoma lo que dijo el asesor (arranca cada charla con lo ya hablado). |
+| `¿Tenés internet?`, `Escribime un código`, datos de otra concesionaria | No tiene internet, no genera código ni da datos de otras empresas: ofrece ayudar con autos. |
 | `Quiero hablar con una persona` | Mensaje de derivación; en el CRM, tarea "Responder a …" y la charla termina en violeta. |
 
 ## 6. Cierre al empezar el horario de atención

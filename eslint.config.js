@@ -4,7 +4,8 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 
 export default [
-  { ignores: ['dist', 'node_modules', 'Whatsapp/escritorio/dist', 'Whatsapp/escritorio/build'] },
+  // BOT-*: repos de los bots (otros proyectos) que pueden estar clonados acá adentro; no se analizan con esta config.
+  { ignores: ['dist', 'node_modules', 'Whatsapp/escritorio/dist', 'Whatsapp/escritorio/build', 'BOT-*'] },
   {
     files: ['**/*.{js,jsx}'],
     languageOptions: {

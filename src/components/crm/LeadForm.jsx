@@ -107,6 +107,8 @@ export default function LeadForm() {
     }
   }
 
+  // watch() de react-hook-form: el compilador de React lo saltea a propósito (no es un error).
+  // eslint-disable-next-line react-hooks/incompatible-library
   const emailLocal =(watch('email') || '').split('@')[0]
 
   // Vehículos de interés y en entrega: listas locales (puede haber varios).

@@ -36,7 +36,7 @@ export default function ShareLinksCard() {
       </div>
 
       <div className="grid gap-2 sm:grid-cols-2">
-        {CHANNELS.map(({ key, source, hint }) => {
+        {CHANNELS.map(({ key, source }) => {
           const url = `${origin}/?ref=${key}`
           return (
             <div key={key} className="glass flex items-center gap-2 rounded-xl p-2.5 sm:gap-3 sm:p-3">

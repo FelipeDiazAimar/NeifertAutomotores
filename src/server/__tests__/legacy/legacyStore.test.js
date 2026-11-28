@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { createLegacyStore, listOf } from '../../legacyStore.js'
 
 // Minimal chainable supabase-ish mock. Each .from() returns a builder whose
