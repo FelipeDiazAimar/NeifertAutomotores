@@ -1,6 +1,7 @@
 import { supabase } from '@/services/supabaseClient'
 import { registrar } from './eventos.service.js'
 import { clienteQueCoincide, canalDeOrigen, itemAFila, normTel } from '@/crm/lib/leadCliente'
+import { terminoBusqueda } from '@/crm/lib/busqueda'
 
 const db = () => supabase.schema('crm')
 const hoy = () => new Date().toISOString().slice(0, 10)
@@ -19,7 +20,7 @@ export async function listar({
 
   if (!incluirArchivados) q = q.is('archivado_en', null)
 
-  const b = busqueda.trim()
+  const b = terminoBusqueda(busqueda)
   if (b) q = q.or(BUSQUEDA_CAMPOS.map((c) => `${c}.ilike.%${b}%`).join(','))
 
   if (filtros.status?.length) q = q.in('status', filtros.status)

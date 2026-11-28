@@ -57,7 +57,6 @@ export default function AppointmentPage() {
   }
 
   const address  = socials.address  || 'Av. Urquiza 898, San Francisco, Córdoba'
-  const hours    = socials.hours    || 'Lun a Vie · 8 a 12:30 h y 16 a 20 h · Sáb 9 a 13 h'
   const email    = socials.email    || 'neifertsanfrancisco@gmail.com'
   const phone    = socials.phone    || '(03564) 43-5199'
 

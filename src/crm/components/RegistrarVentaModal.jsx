@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Modal from '@/components/common/Modal'
 import Button from '@/components/common/Button'
 import Spinner from '@/components/common/Spinner'
@@ -12,9 +12,16 @@ export default function RegistrarVentaModal({ clienteId, open, onClose }) {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(null)
 
+  // La búsqueda va al servidor (con 200 cargados de antemano, un vehículo más allá de esos no se podía elegir).
+  const [busqueda, setBusqueda] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setBusqueda(q.trim()), 300)
+    return () => clearTimeout(t)
+  }, [q])
   const { data, isLoading } = useVehiculos({
+    busqueda,
     filtros: { estado: ['disponible'] },
-    pageSize: 200,
+    pageSize: 30,
   })
   const filtrados = useMemo(() => {
     const todos = data?.filas ?? []
