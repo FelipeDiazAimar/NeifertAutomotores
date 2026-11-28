@@ -112,6 +112,18 @@ describe('cliente del CRM en cada chat', () => {
 })
 
 describe('tarea o alerta para varias personas o para todos', () => {
+  it('pide los usuarios sin la cuenta "admin" del sistema', async () => {
+    const llamadas = []
+    const original = globalThis.fetch
+    globalThis.fetch = async (url, o) => { llamadas.push(String(url)); return original(url, o) }
+    try {
+      await crearAlerta('5493576412286@s.whatsapp.net', { titulo: 'x', fecha: '2026-12-05', hora: '09:00', asignados: 'todos' }, USUARIO)
+    } finally {
+      globalThis.fetch = original
+    }
+    expect(llamadas.find((u) => u.includes('/usuarios?'))).toContain('usuario=neq.admin')
+  })
+
   const J = '5493576412286@s.whatsapp.net'
   const asignados = (tabla, desde) => enviados.slice(desde).filter((e) => e.tabla === tabla).map((e) => e.fila.asignado_a)
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { alternar, alternarTodos, estanTodos, filasPorDestinatario, idsUnicos, resumenDestinatarios, usuariosAsignables } from '../lib/destinatarios'
+import { alternar, alternarTodos, estanTodos, filasPorDestinatario, idsUnicos, opcionesAsignado, resumenDestinatarios, usuariosAsignables } from '../lib/destinatarios'
 
 const U = [{ id: 'a', nombre: 'Ana' }, { id: 'b', nombre: 'Beto' }, { id: 'c', nombre: 'Carla' }, { id: 'x', nombre: 'Baja', activo: false }]
 
@@ -31,5 +31,19 @@ describe('destinatarios', () => {
   it('sin lista usa asignado_a (o ninguno)', () => {
     expect(filasPorDestinatario({ titulo: 'T', asignado_a: 'z' })).toEqual([{ titulo: 'T', asignado_a: 'z' }])
     expect(filasPorDestinatario({ titulo: 'T', asignados: [] })).toEqual([{ titulo: 'T', asignado_a: null }])
+  })
+
+  it('la cuenta "admin" del sistema no es una persona: no se asigna (otros con rol admin sí)', () => {
+    const us = [...U, { id: 's', nombre: 'Admin', usuario: 'admin', rol: 'admin' }, { id: 'k', nombre: 'Cristian', usuario: 'Cristian', rol: 'admin' }]
+    expect(usuariosAsignables(us).map((u) => u.id)).toEqual(['a', 'b', 'c', 'k'])
+    expect(alternarTodos([], us)).toEqual(['a', 'b', 'c', 'k'])
+    expect(estanTodos(['a', 'b', 'c', 'k'], us)).toBe(true)
+  })
+
+  it('al editar, quien la tiene hoy sigue apareciendo aunque sea la cuenta del sistema', () => {
+    const us = [...U, { id: 's', nombre: 'Admin', usuario: 'admin' }]
+    expect(opcionesAsignado(us, 'a').map((o) => o.id)).toEqual(['a', 'b', 'c'])
+    expect(opcionesAsignado(us, 's').map((o) => o.id)).toEqual(['s', 'a', 'b', 'c'])
+    expect(opcionesAsignado(us, '').map((o) => o.id)).toEqual(['a', 'b', 'c'])
   })
 })

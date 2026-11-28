@@ -11,6 +11,8 @@ import Button from '@/components/common/Button'
 import Input from '@/components/common/Input'
 import Select from '@/components/common/Select'
 import SelectBuscable from '@/crm/components/SelectBuscable'
+import { opcionesAsignado } from '@/crm/lib/destinatarios'
+import { opcionesClientes, opcionesVehiculos } from '@/crm/lib/opcionesSelect'
 import { alertaSchema } from '@/crm/lib/alertaSchema'
 import { useAlertaMutations } from '@/crm/hooks/useAlertas'
 import { usePushNotifications } from '@/crm/hooks/usePushNotifications'
@@ -115,8 +117,8 @@ export default function AlertaFormModal({
   }, [open, alerta, clienteFijo, miId, reset])
 
   // Búsqueda en el servidor: con miles de clientes no alcanza con los primeros que se cargan.
-  const clienteOpts = (clientesData?.filas ?? []).map((c) => ({ id: c.id, label: c.nombre, sub: c.telefono || undefined }))
-  const vehOpts = (vehData?.filas ?? []).map((v) => ({ id: v.id, label: `${v.marca} ${v.modelo}`.trim(), sub: v.anio ? String(v.anio) : undefined }))
+  const clienteOpts = opcionesClientes(clientesData?.filas)
+  const vehOpts = opcionesVehiculos(vehData?.filas)
   const etiquetaCliente = alerta?.cliente?.nombre || ''
   const etiquetaVehiculo = alerta?.vehiculo ? `${alerta.vehiculo.marca} ${alerta.vehiculo.modelo}`.trim() : ''
 
@@ -311,7 +313,7 @@ export default function AlertaFormModal({
                       render={({ field }) => (
                         <Select
                           label="Asignado a"
-                          options={usuarios.map((u) => ({ id: u.id, label: u.nombre }))}
+                          options={opcionesAsignado(usuarios, alerta?.asignado_a)}
                           value={field.value ?? ''}
                           onChange={field.onChange}
                           error={errors.asignado_a?.message}
