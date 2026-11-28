@@ -40,8 +40,9 @@ Ajustes → **Dispositivos vinculados → Vincular un dispositivo**, y escaneás
 - **Responder a → Solo a los marcados → agregá `+5493564690844`** (tu número). *Este paso es el que te protege.*
 - **Horario de atención:** apagado para probar ahora (Sofía contesta solo fuera del horario).
 - **CRM:** dirección `http://localhost:3100/api/bot` y el secreto que mostró el script → **Probar conexión** tiene que decir OK.
-- Cargá antes, en la web (Admin → Contenido → Redes y contacto → *Información para el asistente*), la financiación y la
-  toma de usados: sin eso Sofía dice que no tiene el dato.
+- **Financiación:** sale sola de los planes de la plantilla de Presupuestos (CRM → Presupuestos), así que está siempre al día. Si
+  querés otro texto, cargalo en la web (Admin → Contenido → Redes y contacto → *Información para el asistente*): tiene prioridad.
+- **Toma de usados:** cargala en ese mismo lugar; sin eso Sofía dice que no tiene el dato.
 - Recién ahora: **prender el asistente**.
 
 ## 5. Qué probar (desde "Mensaje para vos")

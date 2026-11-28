@@ -2949,6 +2949,18 @@ export async function datosNegocio() {
     if (!res.ok) throw Object.assign(new Error(`No se pudo leer el contenido de la página (${res.status})`), { status: 502 })
     contenido = Object.fromEntries((await res.json()).map((f) => [f.clave, f.valor]))
   }
+  // La financiación sale de la plantilla de presupuestos (crm.presupuesto_plantilla). Si no se puede leer, el resto de los datos sigue andando.
+  if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/presupuesto_plantilla?select=datos&limit=1`, {
+        headers: { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`, 'Accept-Profile': 'crm' },
+        signal: AbortSignal.timeout(8000),
+      })
+      if (res.ok) contenido.presupuesto = (await res.json())[0]?.datos
+    } catch {
+      /* sin plantilla: la financiación solo sale si se cargó a mano */
+    }
+  }
   negocioCache = { ts: Date.now(), datos: armarNegocio(contenido, web) }
   return negocioCache.datos
 }
