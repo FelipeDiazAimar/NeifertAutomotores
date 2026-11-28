@@ -77,7 +77,7 @@ describe('AlertaFormModal', () => {
     await waitFor(() => expect(crear).toHaveBeenCalled())
     expect(crear.mock.calls[0][0]).toMatchObject({
       titulo: 'ITV Cronos',
-      asignado_a: 'u1',
+      asignados: ['u1'],
       hora: '09:00',
     })
   })
@@ -135,13 +135,39 @@ describe('AlertaFormModal', () => {
   it('si la alerta es para otro, no pide el permiso', async () => {
     renderModal()
     await userEvent.type(screen.getByLabelText('Título'), 'ITV Cronos')
-    await userEvent.click(screen.getByRole('button', { name: 'Bruno' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Otro' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Bruno' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Otro' }))
     await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
     await waitFor(() => expect(crear).toHaveBeenCalled())
-    expect(crear.mock.calls[0][0]).toMatchObject({ asignado_a: 'u2' })
+    expect(crear.mock.calls[0][0]).toMatchObject({ asignados: ['u2'] })
     expect(activarMock).not.toHaveBeenCalled()
     expect(obtenerMiPerfilMock).not.toHaveBeenCalled()
+  })
+
+  it('"Todos" asigna a todos los usuarios', async () => {
+    renderModal()
+    await userEvent.type(screen.getByLabelText('Título'), 'Reunión')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Todos/ }))
+    expect(screen.getByRole('checkbox', { name: 'Otro' })).toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
+    await waitFor(() => expect(crear).toHaveBeenCalled())
+    expect(crear.mock.calls[0][0].asignados.sort()).toEqual(['u1', 'u2'])
+    // Yo estoy entre los destinatarios: se pide el permiso de avisos.
+    await waitFor(() => expect(activarMock).toHaveBeenCalled())
+  })
+
+  it('puedo elegir varias personas; dejar a nadie bloquea el guardado', async () => {
+    renderModal()
+    await userEvent.type(screen.getByLabelText('Título'), 'Reunión')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Bruno' }))
+    await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
+    expect(await screen.findByText('Elegí a quién se le asigna')).toBeInTheDocument()
+    expect(crear).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Otro' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Bruno' }))
+    await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
+    await waitFor(() => expect(crear).toHaveBeenCalled())
+    expect(crear.mock.calls[0][0].asignados.sort()).toEqual(['u1', 'u2'])
   })
 
   it('si no tengo email, lo pide antes de activar', async () => {

@@ -2103,12 +2103,18 @@ function formCrm(tipo, f) {
   }
   const yo = sesion.usuario?.id
   const avisoNuevo = f.cliente ? '' : '<p class="info-sub">No es cliente del CRM: queda sin cliente, con su nombre y teléfono de WhatsApp en el detalle.</p>'
-  const opciones = (crmUi.usuarios || []).map((u) => `<option value="${esc(u.id)}"${u.id === yo ? ' selected' : ''}>${esc(u.nombre || u.usuario)}</option>`).join('')
+  // Para quién: "Todos" o una o más personas (se crea una tarea/alerta por persona).
+  const usuariosCrm = crmUi.usuarios || []
+  const casillas = (rotulo) => usuariosCrm.length
+    ? `<fieldset class="crm-destinatarios"><legend>${rotulo}</legend>
+      <label class="crm-check crm-check-todos"><input type="checkbox" data-crm-todos> <b>Todos</b></label>
+      ${usuariosCrm.map((u) => `<label class="crm-check"><input type="checkbox" name="asignados" value="${esc(u.id)}"${u.id === yo ? ' checked' : ''}> ${esc(u.nombre || u.usuario)}</label>`).join('')}</fieldset>`
+    : ''
   if (tipo === 'alerta') {
     return `<form class="crm-form" data-crm-form="alerta">
       <label>Alerta<input name="titulo" required maxlength="200" autofocus placeholder="Ej.: Llamar para ver si se decidió por el Gol"></label>
       <div class="crm-par"><label>Fecha<input type="date" name="fecha" required value="${hoyISO()}"></label><label>Hora<input type="time" name="hora" required></label></div>
-      ${opciones ? `<label>Avisarle a<select name="asignadoA">${opciones}</select></label>` : ''}
+      ${casillas('Avisarle a')}
       <label>Detalle<textarea name="descripcion" rows="2" maxlength="1000"></textarea></label>
       <p class="info-sub">Avisa por notificación, mail y WhatsApp a esa hora.</p>
       ${avisoNuevo}
@@ -2119,7 +2125,8 @@ function formCrm(tipo, f) {
       <label>Tarea<input name="titulo" required maxlength="200" autofocus placeholder="Ej.: Llamar para coordinar la prueba de manejo"></label>
       <div class="crm-par"><label>Fecha<input type="date" name="fecha" required value="${hoyISO()}"></label><label>Hora<input type="time" name="hora"></label></div>
       <div class="crm-par"><label>Prioridad<select name="prioridad"><option value="baja">Baja</option><option value="normal" selected>Normal</option><option value="alta">Alta</option></select></label>
-      ${opciones ? `<label>Para<select name="asignadoA">${opciones}</select></label>` : ''}</div>
+      </div>
+      ${casillas('Para')}
       <label>Detalle<textarea name="descripcion" rows="2" maxlength="1000"></textarea></label>
       ${avisoNuevo}
       ${botones('Crear tarea')}</form>`
@@ -2181,7 +2188,8 @@ async function enviarCrm(tipo, datos, boton) {
     crmUi.form = null
     if (r?.configurado !== undefined) crmUi.ficha = r
     renderCrm()
-    toast(r?.sinCliente ? `${tipo === 'tarea' ? 'Tarea creada' : 'Alerta creada'} en el CRM (sin cliente: no es cliente).` : { crear: 'Cliente creado en el CRM.', seguimiento: 'Seguimiento registrado en el CRM.', tarea: 'Tarea creada en el CRM.', alerta: 'Alerta creada en el CRM.', vincular: datos.clienteId === 'ninguno' ? 'Listo: este chat no es de ese cliente.' : datos.clienteId ? 'Chat vinculado al cliente.' : 'Se vuelve a reconocer por el teléfono.' }[tipo])
+    const varias = r?.cantidad > 1 ? ` para ${r.cantidad} personas` : ''
+    toast(r?.sinCliente ? `${tipo === 'tarea' ? 'Tarea creada' : 'Alerta creada'}${varias} en el CRM (sin cliente: no es cliente).` : { crear: 'Cliente creado en el CRM.', seguimiento: 'Seguimiento registrado en el CRM.', tarea: `Tarea creada${varias} en el CRM.`, alerta: `Alerta creada${varias} en el CRM.`, vincular: datos.clienteId === 'ninguno' ? 'Listo: este chat no es de ese cliente.' : datos.clienteId ? 'Chat vinculado al cliente.' : 'Se vuelve a reconocer por el teléfono.' }[tipo])
   } catch (e) {
     if (err) {
       err.textContent = e.message
@@ -4399,12 +4407,33 @@ document.addEventListener('click', async (e) => {
   }
 })
 
+// "Todos" marca o desmarca a todos; y se tilda solo cuando están todos elegidos.
+document.addEventListener('change', (e) => {
+  const caja = e.target
+  if (!(caja instanceof HTMLInputElement) || caja.type !== 'checkbox') return
+  const grupo = caja.closest('.crm-destinatarios')
+  if (!grupo) return
+  const personas = [...grupo.querySelectorAll('input[name="asignados"]')]
+  if (caja.matches('[data-crm-todos]')) personas.forEach((p) => { p.checked = caja.checked })
+  else grupo.querySelector('[data-crm-todos]').checked = personas.every((p) => p.checked)
+})
+
 document.addEventListener('submit', async (e) => {
   const crmForm = e.target.dataset?.crmForm
   if (crmForm) {
     e.preventDefault()
     if (crmForm === 'vincular') return
-    const datos = Object.fromEntries(new FormData(e.target))
+    const formulario = new FormData(e.target)
+    const datos = Object.fromEntries(formulario)
+    if (crmForm === 'tarea' || crmForm === 'alerta') {
+      datos.asignados = formulario.getAll('asignados')
+      if (e.target.querySelector('input[name="asignados"]') && !datos.asignados.length) {
+        const err = e.target.querySelector('.crm-err')
+        err.textContent = 'Elegí a quién se le asigna.'
+        err.hidden = false
+        return
+      }
+    }
     return enviarCrm(crmForm, datos, e.target.querySelector('.btn.primary'))
   }
   if (e.target.id === 'respuestaForm') {

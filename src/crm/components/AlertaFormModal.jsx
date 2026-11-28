@@ -19,6 +19,7 @@ import { useCrmUsuarios } from '@/crm/hooks/useCrmUsuarios'
 import { useCrmPerfil } from '@/crm/hooks/useCrmPerfil'
 import { useClientes } from '@/crm/hooks/useClientes'
 import { useVehiculos } from '@/crm/hooks/useVehiculos'
+import DestinatariosField from '@/crm/components/DestinatariosField'
 
 const hoy = () => new Date().toISOString().slice(0, 10)
 
@@ -84,7 +85,8 @@ export default function AlertaFormModal({
       descripcion: '',
       fecha: hoy(),
       hora: '09:00',
-      asignado_a: miId ?? '',
+      asignado_a: '',
+      asignados: miId ? [miId] : [],
       cliente_id: clienteFijo ?? '',
       vehiculo_id: '',
       ...alerta,
@@ -100,7 +102,8 @@ export default function AlertaFormModal({
       descripcion: '',
       fecha: hoy(),
       hora: '09:00',
-      asignado_a: miId ?? '',
+      asignado_a: '',
+      asignados: miId ? [miId] : [],
       cliente_id: clienteFijo ?? '',
       vehiculo_id: '',
       ...alerta,
@@ -120,12 +123,15 @@ export default function AlertaFormModal({
     // Los flags de aviso nunca salen del formulario: solo se resetean acá
     // cuando corresponde (vienen en `data` por el ...alerta de defaultValues).
     const { notificado_push: _np, notificado_email: _ne, ...form } = data
+    const editando = !!alerta?.id
     const limpio = {
       ...form,
       cliente_id: form.cliente_id || null,
       vehiculo_id: form.vehiculo_id || null,
       descripcion: form.descripcion || null,
     }
+    // Al editar la alerta es de una sola persona; los destinatarios múltiples son solo para crear.
+    if (editando) delete limpio.asignados
     const done = async (asignado) => {
       // Si la alerta NO es para mí, cierro como antes: no hay nada que pedir.
       if (!asignado || asignado !== miId) {
@@ -170,7 +176,11 @@ export default function AlertaFormModal({
         { id: alerta.id, data: limpio },
         { onSuccess: () => done(form.asignado_a) }
       )
-    } else crear.mutate(limpio, { onSuccess: () => done(form.asignado_a) })
+    } else {
+      // Si entre los destinatarios estoy yo, sigo con el permiso de avisos y el email; si no, se cierra.
+      const paraMi = form.asignados?.includes(miId)
+      crear.mutate(limpio, { onSuccess: () => done(paraMi ? miId : form.asignados?.[0]) })
+    }
   }
 
   const guardando = crear.isPending || actualizar.isPending
@@ -293,19 +303,29 @@ export default function AlertaFormModal({
                   <p className="text-ink-3 text-xs">
                     Te avisamos por notificación y email justo a esta hora.
                   </p>
-                  <Controller
-                    control={control}
-                    name="asignado_a"
-                    render={({ field }) => (
-                      <Select
-                        label="Asignado a"
-                        options={usuarios.map((u) => ({ id: u.id, label: u.nombre }))}
-                        value={field.value ?? ''}
-                        onChange={field.onChange}
-                        error={errors.asignado_a?.message}
-                      />
-                    )}
-                  />
+                  {alerta?.id ? (
+                    <Controller
+                      control={control}
+                      name="asignado_a"
+                      render={({ field }) => (
+                        <Select
+                          label="Asignado a"
+                          options={usuarios.map((u) => ({ id: u.id, label: u.nombre }))}
+                          value={field.value ?? ''}
+                          onChange={field.onChange}
+                          error={errors.asignado_a?.message}
+                        />
+                      )}
+                    />
+                  ) : (
+                    <Controller
+                      control={control}
+                      name="asignados"
+                      render={({ field }) => (
+                        <DestinatariosField label="Para" usuarios={usuarios} value={field.value} onChange={field.onChange} error={errors.asignados?.message} />
+                      )}
+                    />
+                  )}
 
                   {!clienteFijo && (
                     <Controller

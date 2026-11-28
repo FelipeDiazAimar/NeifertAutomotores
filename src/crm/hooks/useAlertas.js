@@ -32,7 +32,7 @@ export function useAlertaMutations() {
 
   const crear = useMutation({
     mutationFn: (data) => svc.crear(data, autorId),
-    onSuccess: () => { invalidar(); toast.success('Alerta creada.') },
+    onSuccess: (filas) => { invalidar(); toast.success(filas?.length > 1 ? `Alerta creada para ${filas.length} personas.` : 'Alerta creada.') },
     onError: fail,
   })
   const actualizar = useMutation({

@@ -16,6 +16,7 @@ import { useCrmUsuarios } from '@/crm/hooks/useCrmUsuarios'
 import { useCrmPerfil } from '@/crm/hooks/useCrmPerfil'
 import { useClientes } from '@/crm/hooks/useClientes'
 import { useVehiculos } from '@/crm/hooks/useVehiculos'
+import DestinatariosField from '@/crm/components/DestinatariosField'
 
 const PRIORIDADES = [
   { id: 'baja', label: 'Baja' },
@@ -56,12 +57,12 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
   const { data: vehData } = useVehiculos({ filtros: { estado: ['disponible'] }, pageSize: 300 })
 
   const {
-    register, handleSubmit, control, reset, formState: { errors },
+    register, handleSubmit, control, reset, setError, formState: { errors },
   } = useForm({
     resolver: zodResolver(tareaSchema),
     defaultValues: {
       titulo: '', descripcion: '', fecha: hoy(), hora: '', prioridad: 'normal',
-      asignado_a: miId ?? '', cliente_id: clienteFijo ?? '', vehiculo_id: '',
+      asignado_a: miId ?? '', asignados: miId ? [miId] : [], cliente_id: clienteFijo ?? '', vehiculo_id: '',
       ...tarea,
     },
   })
@@ -71,7 +72,7 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
     if (!open) return
     reset({
       titulo: '', descripcion: '', fecha: hoy(), hora: '', prioridad: 'normal',
-      asignado_a: miId ?? '', cliente_id: clienteFijo ?? '', vehiculo_id: '',
+      asignado_a: miId ?? '', asignados: miId ? [miId] : [], cliente_id: clienteFijo ?? '', vehiculo_id: '',
       ...tarea,
     })
   }, [open, tarea, clienteFijo, miId, reset])
@@ -86,6 +87,11 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
   ]
 
   function submit(data) {
+    const editando = !!tarea?.id
+    if (!editando && !data.asignados?.length) {
+      setError('asignados', { message: 'Elegí a quién se le asigna' })
+      return
+    }
     const limpio = {
       ...data,
       cliente_id: data.cliente_id || null,
@@ -94,6 +100,8 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
       hora: data.hora || null,
       descripcion: data.descripcion || null,
     }
+    // Al editar la tarea es de una sola persona; los destinatarios múltiples son solo para crear.
+    if (editando) delete limpio.asignados
     const done = () => {
       onClose()
       onGuardado?.()
@@ -149,18 +157,28 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
                       <Select label="Prioridad" options={PRIORIDADES} value={field.value} onChange={field.onChange} />
                     )}
                   />
+                  {tarea?.id && (
+                    <Controller
+                      control={control} name="asignado_a"
+                      render={({ field }) => (
+                        <Select
+                          label="Asignado a"
+                          options={usuarios.map((u) => ({ id: u.id, label: u.nombre }))}
+                          value={field.value ?? ''}
+                          onChange={field.onChange}
+                        />
+                      )}
+                    />
+                  )}
+                </div>
+                {!tarea?.id && (
                   <Controller
-                    control={control} name="asignado_a"
+                    control={control} name="asignados"
                     render={({ field }) => (
-                      <Select
-                        label="Asignado a"
-                        options={usuarios.map((u) => ({ id: u.id, label: u.nombre }))}
-                        value={field.value ?? ''}
-                        onChange={field.onChange}
-                      />
+                      <DestinatariosField label="Para" usuarios={usuarios} value={field.value} onChange={field.onChange} error={errors.asignados?.message} />
                     )}
                   />
-                </div>
+                )}
 
                 {!clienteFijo && (
                   <Controller
