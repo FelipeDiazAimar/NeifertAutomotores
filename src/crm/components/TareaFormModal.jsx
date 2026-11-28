@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLenis } from 'lenis/react'
@@ -10,6 +10,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import Button from '@/components/common/Button'
 import Input from '@/components/common/Input'
 import Select from '@/components/common/Select'
+import SelectBuscable from '@/crm/components/SelectBuscable'
 import { tareaSchema } from '@/crm/lib/tareaSchema'
 import { useTareaMutations } from '@/crm/hooks/useTareas'
 import { useCrmUsuarios } from '@/crm/hooks/useCrmUsuarios'
@@ -53,8 +54,10 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
   const { crear, actualizar } = useTareaMutations()
   const { data: usuarios = [] } = useCrmUsuarios()
   const { id: miId } = useCrmPerfil()
-  const { data: clientesData } = useClientes({ pageSize: 500 })
-  const { data: vehData } = useVehiculos({ filtros: { estado: ['disponible'] }, pageSize: 300 })
+  const [busCliente, setBusCliente] = useState('')
+  const [busVeh, setBusVeh] = useState('')
+  const { data: clientesData, isFetching: buscandoCli } = useClientes({ busqueda: busCliente, pageSize: 30 })
+  const { data: vehData, isFetching: buscandoVeh } = useVehiculos({ busqueda: busVeh, filtros: { estado: ['disponible'] }, pageSize: 30 })
 
   const {
     register, handleSubmit, control, reset, setError, formState: { errors },
@@ -77,14 +80,11 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
     })
   }, [open, tarea, clienteFijo, miId, reset])
 
-  const clienteOpts = [
-    { id: '', label: '— Sin cliente —' },
-    ...(clientesData?.filas ?? []).map((c) => ({ id: c.id, label: c.nombre })),
-  ]
-  const vehOpts = [
-    { id: '', label: '— Sin vehículo —' },
-    ...(vehData?.filas ?? []).map((v) => ({ id: v.id, label: `${v.marca} ${v.modelo}` })),
-  ]
+  // Búsqueda en el servidor: con miles de clientes no alcanza con los primeros que se cargan.
+  const clienteOpts = (clientesData?.filas ?? []).map((c) => ({ id: c.id, label: c.nombre, sub: c.telefono || undefined }))
+  const vehOpts = (vehData?.filas ?? []).map((v) => ({ id: v.id, label: `${v.marca} ${v.modelo}`.trim(), sub: v.anio ? String(v.anio) : undefined }))
+  const etiquetaCliente = tarea?.cliente?.nombre || ''
+  const etiquetaVehiculo = tarea?.vehiculo ? `${tarea.vehiculo.marca} ${tarea.vehiculo.modelo}`.trim() : ''
 
   function submit(data) {
     const editando = !!tarea?.id
@@ -184,14 +184,34 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
                   <Controller
                     control={control} name="cliente_id"
                     render={({ field }) => (
-                      <Select label="Cliente" options={clienteOpts} value={field.value ?? ''} onChange={field.onChange} />
+                      <SelectBuscable
+                        label="Cliente"
+                        vacio="— Sin cliente —"
+                        placeholder="Buscar por nombre o teléfono…"
+                        options={clienteOpts}
+                        value={field.value ?? ''}
+                        onChange={field.onChange}
+                        onBuscar={setBusCliente}
+                        cargando={buscandoCli}
+                        etiquetaInicial={etiquetaCliente}
+                      />
                     )}
                   />
                 )}
                 <Controller
                   control={control} name="vehiculo_id"
                   render={({ field }) => (
-                    <Select label="Vehículo" options={vehOpts} value={field.value ?? ''} onChange={field.onChange} />
+                    <SelectBuscable
+                      label="Vehículo"
+                      vacio="— Sin vehículo —"
+                      placeholder="Buscar marca o modelo…"
+                      options={vehOpts}
+                      value={field.value ?? ''}
+                      onChange={field.onChange}
+                      onBuscar={setBusVeh}
+                      cargando={buscandoVeh}
+                      etiquetaInicial={etiquetaVehiculo}
+                    />
                   )}
                 />
 

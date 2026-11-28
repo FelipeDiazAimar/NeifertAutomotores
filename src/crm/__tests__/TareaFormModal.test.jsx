@@ -8,8 +8,8 @@ const actualizar = { mutate: vi.fn(), isPending: false }
 vi.mock('../hooks/useTareas.js', () => ({ useTareaMutations: () => ({ crear, actualizar }) }))
 vi.mock('../hooks/useCrmUsuarios.js', () => ({ useCrmUsuarios: () => ({ data: [{ id: 'u1', nombre: 'Bruno' }, { id: 'u2', nombre: 'Ana' }, { id: 'u3', nombre: 'Baja', activo: false }] }) }))
 vi.mock('../hooks/useCrmPerfil.js', () => ({ useCrmPerfil: () => ({ id: 'u1' }) }))
-vi.mock('../hooks/useClientes.js', () => ({ useClientes: () => ({ data: { filas: [] } }) }))
-vi.mock('../hooks/useVehiculos.js', () => ({ useVehiculos: () => ({ data: { filas: [] } }) }))
+vi.mock('../hooks/useClientes.js', () => ({ useClientes: () => ({ data: { filas: [{ id: 'c9', nombre: 'Juan Pérez', telefono: '3564000000' }, { id: 'c8', nombre: 'Lucía Soto' }] } }) }))
+vi.mock('../hooks/useVehiculos.js', () => ({ useVehiculos: () => ({ data: { filas: [{ id: 'v1', marca: 'Toyota', modelo: 'Hilux', anio: 2019 }] } }) }))
 vi.mock('lenis/react', () => ({ useLenis: () => null }))
 
 const { default: TareaFormModal } = await import('../components/TareaFormModal.jsx')
@@ -33,6 +33,20 @@ describe('TareaFormModal', () => {
       expect.objectContaining({ titulo: 'Llamar', cliente_id: 'c9' }),
       expect.any(Object),
     )
+  })
+
+  it('cliente y vehículo se buscan escribiendo y se guardan por id', async () => {
+    crear.mutate.mockReset()
+    render(<TareaFormModal open onClose={vi.fn()} />)
+    await userEvent.type(screen.getByLabelText('Título'), 'Llamar')
+    await userEvent.click(screen.getByRole('button', { name: 'Cliente' }))
+    await userEvent.type(screen.getByRole('textbox', { name: /Buscar Cliente/ }), 'lucia')
+    await userEvent.click(screen.getByRole('option', { name: /Lucía Soto/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Vehículo' }))
+    await userEvent.type(screen.getByRole('textbox', { name: /Buscar Vehículo/ }), 'hilux')
+    await userEvent.click(screen.getByRole('option', { name: /Toyota Hilux/ }))
+    await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
+    expect(crear.mutate.mock.calls[0][0]).toMatchObject({ cliente_id: 'c8', vehiculo_id: 'v1' })
   })
 
   it('"Todos" asigna a los usuarios activos (no a los dados de baja)', async () => {

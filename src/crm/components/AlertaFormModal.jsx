@@ -10,6 +10,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import Button from '@/components/common/Button'
 import Input from '@/components/common/Input'
 import Select from '@/components/common/Select'
+import SelectBuscable from '@/crm/components/SelectBuscable'
 import { alertaSchema } from '@/crm/lib/alertaSchema'
 import { useAlertaMutations } from '@/crm/hooks/useAlertas'
 import { usePushNotifications } from '@/crm/hooks/usePushNotifications'
@@ -66,10 +67,13 @@ export default function AlertaFormModal({
   const [guardandoEmail, setGuardandoEmail] = useState(false)
   const { data: usuarios = [] } = useCrmUsuarios()
   const { id: miId } = useCrmPerfil()
-  const { data: clientesData } = useClientes({ pageSize: 500 })
-  const { data: vehData } = useVehiculos({
+  const [busCliente, setBusCliente] = useState('')
+  const [busVeh, setBusVeh] = useState('')
+  const { data: clientesData, isFetching: buscandoCli } = useClientes({ busqueda: busCliente, pageSize: 30 })
+  const { data: vehData, isFetching: buscandoVeh } = useVehiculos({
+    busqueda: busVeh,
     filtros: { estado: ['disponible'] },
-    pageSize: 300,
+    pageSize: 30,
   })
 
   const {
@@ -110,14 +114,11 @@ export default function AlertaFormModal({
     })
   }, [open, alerta, clienteFijo, miId, reset])
 
-  const clienteOpts = [
-    { id: '', label: '— Sin cliente —' },
-    ...(clientesData?.filas ?? []).map((c) => ({ id: c.id, label: c.nombre })),
-  ]
-  const vehOpts = [
-    { id: '', label: '— Sin vehículo —' },
-    ...(vehData?.filas ?? []).map((v) => ({ id: v.id, label: `${v.marca} ${v.modelo}` })),
-  ]
+  // Búsqueda en el servidor: con miles de clientes no alcanza con los primeros que se cargan.
+  const clienteOpts = (clientesData?.filas ?? []).map((c) => ({ id: c.id, label: c.nombre, sub: c.telefono || undefined }))
+  const vehOpts = (vehData?.filas ?? []).map((v) => ({ id: v.id, label: `${v.marca} ${v.modelo}`.trim(), sub: v.anio ? String(v.anio) : undefined }))
+  const etiquetaCliente = alerta?.cliente?.nombre || ''
+  const etiquetaVehiculo = alerta?.vehiculo ? `${alerta.vehiculo.marca} ${alerta.vehiculo.modelo}`.trim() : ''
 
   function submit(data) {
     // Los flags de aviso nunca salen del formulario: solo se resetean acá
@@ -332,11 +333,16 @@ export default function AlertaFormModal({
                       control={control}
                       name="cliente_id"
                       render={({ field }) => (
-                        <Select
+                        <SelectBuscable
                           label="Cliente"
+                          vacio="— Sin cliente —"
+                          placeholder="Buscar por nombre o teléfono…"
                           options={clienteOpts}
                           value={field.value ?? ''}
                           onChange={field.onChange}
+                          onBuscar={setBusCliente}
+                          cargando={buscandoCli}
+                          etiquetaInicial={etiquetaCliente}
                         />
                       )}
                     />
@@ -345,11 +351,16 @@ export default function AlertaFormModal({
                     control={control}
                     name="vehiculo_id"
                     render={({ field }) => (
-                      <Select
+                      <SelectBuscable
                         label="Vehículo"
+                        vacio="— Sin vehículo —"
+                        placeholder="Buscar marca o modelo…"
                         options={vehOpts}
                         value={field.value ?? ''}
                         onChange={field.onChange}
+                        onBuscar={setBusVeh}
+                        cargando={buscandoVeh}
+                        etiquetaInicial={etiquetaVehiculo}
                       />
                     )}
                   />
