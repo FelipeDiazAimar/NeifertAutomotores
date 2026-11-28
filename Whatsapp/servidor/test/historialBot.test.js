@@ -17,10 +17,10 @@ describe('historialParaBot', () => {
   ]
   it('junta al cliente, al asesor y a Sofía, en orden', () => {
     const h = historialParaBot(chat, { ahora: AHORA })
-    expect(h.map((m) => `${m.rol}:${m.texto}`)).toEqual(['cliente:Hola, vi la Hilux', 'asesor:Hola! Sí, está disponible', 'cliente:[imagen]', 'cliente:Cuánto es la entrega?', 'sofia:Hola, soy Sofía'])
+    expect(h.map((m) => `${m.rol}:${m.texto}`)).toEqual(['cliente:Hola, vi la Hilux', 'asesor:Hola! Sí, está disponible', 'cliente:[imagen]', 'cliente:Cuánto es la entrega?', 'asistente:Hola, soy Sofía'])
   })
   it('deja afuera lo eliminado, lo de sistema y lo anterior a los días pedidos', () => {
-    expect(historialParaBot(chat, { ahora: AHORA, dias: 2.5 }).map((m) => m.rol)).toEqual(['cliente', 'sofia'])
+    expect(historialParaBot(chat, { ahora: AHORA, dias: 2.5 }).map((m) => m.rol)).toEqual(['cliente', 'asistente'])
   })
   it('se queda con los últimos N', () => {
     expect(historialParaBot(chat, { ahora: AHORA, limite: 2 }).map((m) => m.texto)).toEqual(['Cuánto es la entrega?', 'Hola, soy Sofía'])

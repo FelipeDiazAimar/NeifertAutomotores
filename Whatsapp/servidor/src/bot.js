@@ -10,6 +10,7 @@ import { datosNegocio, fotoGrandeVehiculoWeb, fotosDeVehiculoWeb, vehiculosWeb }
 import { buscarChat, listarMensajes } from './almacen.js'
 import { estaAbierto } from './negocioBot.js'
 import { historialParaBot } from './historialBot.js'
+import { HERRAMIENTAS, REGLAS, ejecutarHerramienta } from './herramientasBot.js'
 import { normalizarAR } from './telefono.js'
 import { guardarCharla } from './sofia.js'
 import { guardarReporte } from './sofiaEstado.js'
@@ -25,6 +26,13 @@ export function rutasBot({ ruta, accion }) {
   // `imagen` es una ruta interna del panel: al bot no le sirve.
   // Dirección, horarios, teléfonos y categorías de la página.
   r.get('/negocio', ruta(() => datosNegocio()))
+  // Las consultas que puede hacer la IA y las reglas de cómo usarlas (la app del bot es genérica: las declara el CRM).
+  r.get('/herramientas', ruta(() => ({ herramientas: HERRAMIENTAS, reglas: REGLAS })))
+  r.post('/herramientas/:nombre', ruta((req) => ejecutarHerramienta(req.params.nombre, req.body?.args, {
+    vehiculos: async () => (await vehiculosWeb()).map((v) => ({ ...v, imagen: undefined })),
+    negocio: datosNegocio,
+    fotos: fotosDeVehiculoWeb,
+  })))
   // ¿Está abierto el salón ese día y a esa hora? (?dia=mañana&hora=10:00). Con la hora de Argentina.
   r.get('/abierto', ruta(async (req) => estaAbierto((await datosNegocio()).horarios, { dia: req.query.dia, hora: req.query.hora })))
   // Lo que se habló con ese teléfono en esta línea y con Sofía, junto y en orden (para que Sofía tenga todo el contexto).
