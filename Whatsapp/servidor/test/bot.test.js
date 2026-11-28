@@ -1,7 +1,7 @@
 import './entorno.js'
 import { describe, expect, it } from 'vitest'
 import { filtrarVehiculos } from '../src/vehiculosFiltro.js'
-import { armarNegocio } from '../src/negocioBot.js'
+import { armarNegocio, financiacionDePresupuesto } from '../src/negocioBot.js'
 
 const AUTO = (o) => ({ reservado: false, nuevo: false, km: 50000, combustible: 'Nafta', transmision: 'Manual', moneda: 'USD', ...o })
 const LISTA = [
@@ -152,5 +152,44 @@ describe('catálogo con precios en pesos y en dólares (como el real: 44 de 55 e
 
   it('con moneda ARS solo los publicados en pesos', () => {
     expect(ids(filtrarVehiculos(M, { precioMax: 30000000, moneda: 'ARS' }))).toEqual([2, 3])
+  })
+})
+
+describe('financiación tomada de la plantilla de presupuestos', () => {
+  const PLANTILLA = {
+    incluye: 'Flete · Preentrega',
+    condiciones: 'Seña hoy: $2.000.000.\n\nCancelación dentro del mes.',
+    patentamientoTexto: 'El patentamiento se calcula aparte.',
+    financiacion: [
+      { entrega: 'Entrega $23.700.000 + Inscripción', cuotas: '12 Cuotas Fijas Fijas de $1.250.000 + Seguro ' },
+      { entrega: 'Entrega $24.200.000 + Inscripción', cuotas: '24 Cuotas Fijas de $708.000 + Seguro' },
+      { entrega: ' ', cuotas: '' },
+      { entrega: 'Solo entrega', cuotas: '' },
+    ],
+  }
+
+  it('arma los planes con su entrega y cuotas, la seña y lo que incluye; ignora los vacíos y las palabras repetidas', () => {
+    const t = financiacionDePresupuesto(PLANTILLA)
+    expect(t).toContain('- Entrega $23.700.000 + Inscripción y 12 Cuotas Fijas de $1.250.000 + Seguro')
+    expect(t).toContain('- Entrega $24.200.000 + Inscripción y 24 Cuotas Fijas de $708.000 + Seguro')
+    expect(t).not.toContain('Solo entrega')
+    expect(t).not.toContain('Fijas Fijas')
+    expect(t).toContain('Condiciones: Seña hoy: $2.000.000. Cancelación dentro del mes.')
+    expect(t).toContain('El presupuesto incluye: Flete · Preentrega.')
+    expect(t).toContain('un asesor los confirma')
+    expect(t.length).toBeLessThanOrEqual(1500)
+  })
+
+  it('sin planes cargados (o datos raros) no hay financiación', () => {
+    expect(financiacionDePresupuesto({ financiacion: [{ entrega: '', cuotas: '' }] })).toBe('')
+    expect(financiacionDePresupuesto({})).toBe('')
+    expect(financiacionDePresupuesto(null)).toBe('')
+    expect(financiacionDePresupuesto({ financiacion: 'x' })).toBe('')
+  })
+
+  it('el negocio la expone como financiacion; un texto cargado en Admin tiene prioridad', () => {
+    expect(armarNegocio({ presupuesto: PLANTILLA }).financiacion).toContain('Planes de financiación')
+    expect(armarNegocio({ socials: { financing: 'Hasta 36 cuotas con DNI.' }, presupuesto: PLANTILLA }).financiacion).toBe('Hasta 36 cuotas con DNI.')
+    expect('financiacion' in armarNegocio({ presupuesto: { financiacion: [] } })).toBe(false)
   })
 })

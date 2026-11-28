@@ -6,9 +6,8 @@ import Spinner from '@/components/common/Spinner'
 import DatePicker from '@/components/common/DatePicker'
 import { respaldosWhatsapp } from '@/crm/services/usuarios.service'
 import { cn } from '@/lib/cn'
+import { diaArgentina } from '@/lib/diaArgentina'
 
-/** Día (yyyy-MM-dd) en hora de Argentina (UTC-3 todo el año) de una fecha ISO. */
-export const diaArgentina = (iso) => new Date(new Date(iso).getTime() - 3 * 3600e3).toISOString().slice(0, 10)
 
 const hora = (iso) =>
   new Date(iso).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' })

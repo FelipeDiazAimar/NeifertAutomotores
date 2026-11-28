@@ -9,6 +9,8 @@ export const tareaSchema = z.object({
   hora: textoOpc,
   prioridad: z.enum(['baja', 'normal', 'alta']).default('normal'),
   asignado_a: textoOpc,
+  // Al crear: a quién (una o más personas, o todos). Se genera una tarea por destinatario.
+  asignados: z.array(z.string()).optional(),
   cliente_id: textoOpc,
   vehiculo_id: textoOpc,
 })

@@ -5,7 +5,7 @@ import Badge from '@/components/common/Badge'
 import GlassCard from '@/components/common/GlassCard'
 import VehiculoStats from './VehiculoStats'
 import { CheckSeleccion } from './VehiculoCard'
-import { copiarEnlace } from './VehiculoTable'
+import { copiarEnlace } from '@/crm/lib/copiarEnlace'
 import { lineaSpecs, precioFmt, estadoVariant, estadoLabel } from '@/crm/lib/formatVehiculo'
 import { shareOrCopy } from '@/lib/share'
 import {

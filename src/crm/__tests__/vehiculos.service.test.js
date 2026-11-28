@@ -43,6 +43,15 @@ describe('listar', () => {
     expect(or[1]).toContain('patente.ilike.%hilux%')
   })
 
+  it('una coma o un paréntesis en la búsqueda no rompe el or()', async () => {
+    const { client, calls } = makeSupabase({ 'select:vehiculos': { data: [], error: null, count: 0 } })
+    holder.client = client
+    await svc.listar({ busqueda: 'Toyota, Hilux (4x4)' })
+    const or = calls.find((c) => c.table === 'vehiculos').filters.find((f) => f[0] === 'or')
+    expect(or[1]).toContain('marca.ilike.%Toyota Hilux 4x4%')
+    expect(or[1].split(',')).toHaveLength(6)
+  })
+
   it('ordena por defecto por marca A-Z con desempate por modelo', async () => {
     const { client, calls } = makeSupabase({ 'select:vehiculos': { data: [], error: null, count: 0 } })
     holder.client = client

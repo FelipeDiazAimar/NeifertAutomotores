@@ -18,14 +18,18 @@ beforeAll(() => {
     const u = new URL(url)
     const tabla = u.pathname.replace('/rest/v1/', '')
     if (opciones.method === 'POST') {
-      const fila = JSON.parse(opciones.body)
-      enviados.push({ tabla, fila, perfil: opciones.headers['Content-Profile'] })
-      const creada = { id: `${tabla}-${enviados.length}`, ...fila }
-      if (tabla === 'clientes') CLIENTES.push({ ...creada, archivado_en: null })
-      return json([creada], 201)
+      // Se puede mandar una fila o varias (una tarea/alerta por destinatario).
+      const cuerpo = JSON.parse(opciones.body)
+      const creadas = (Array.isArray(cuerpo) ? cuerpo : [cuerpo]).map((fila) => {
+        enviados.push({ tabla, fila, perfil: opciones.headers['Content-Profile'] })
+        const creada = { id: `${tabla}-${enviados.length}`, ...fila }
+        if (tabla === 'clientes') CLIENTES.push({ ...creada, archivado_en: null })
+        return creada
+      })
+      return json(creadas, 201)
     }
     // Empleado con el teléfono como lo cargan: sin 0 y con 15.
-    if (tabla === 'usuarios') return json([{ telefono: '3564 15 562413' }])
+    if (tabla === 'usuarios') return json([{ id: 'u-vend', nombre: 'Vico', telefono: '3564 15 562413' }, { id: 'u-otro', nombre: 'Otro' }, { id: 'u-tres', nombre: 'Tres' }])
     if (tabla === 'clientes') return json(CLIENTES.slice(Number(u.searchParams.get('offset')) || 0))
     return json([])
   })
@@ -104,6 +108,51 @@ describe('cliente del CRM en cada chat', () => {
     expect(enviados.at(-1).fila.asignado_a).toBe('u-otro')
     await expect(crearAlerta(J, { titulo: 'Sin hora', fecha: '2026-11-25' }, USUARIO)).rejects.toThrow(/hora/)
     await expect(crearAlerta(J, { titulo: 'Sin fecha', hora: '10:30' }, USUARIO)).rejects.toThrow(/fecha/)
+  })
+})
+
+describe('tarea o alerta para varias personas o para todos', () => {
+  it('pide los usuarios sin la cuenta "admin" del sistema', async () => {
+    const llamadas = []
+    const original = globalThis.fetch
+    globalThis.fetch = async (url, o) => { llamadas.push(String(url)); return original(url, o) }
+    try {
+      await crearAlerta('5493576412286@s.whatsapp.net', { titulo: 'x', fecha: '2026-12-05', hora: '09:00', asignados: 'todos' }, USUARIO)
+    } finally {
+      globalThis.fetch = original
+    }
+    expect(llamadas.find((u) => u.includes('/usuarios?'))).toContain('usuario=neq.admin')
+  })
+
+  const J = '5493576412286@s.whatsapp.net'
+  const asignados = (tabla, desde) => enviados.slice(desde).filter((e) => e.tabla === tabla).map((e) => e.fila.asignado_a)
+
+  it('una tarea por persona elegida, sin repetir, y una sola marca en la bitácora del cliente', async () => {
+    const antes = enviados.length
+    const r = await crearTarea(J, { titulo: 'Reunión', fecha: '2026-12-05', asignados: ['u-otro', 'u-tres', 'u-otro'] }, USUARIO)
+    expect(r).toMatchObject({ ok: true, cantidad: 2 })
+    expect(asignados('tareas', antes)).toEqual(['u-otro', 'u-tres'])
+    expect(enviados.slice(antes).filter((e) => e.tabla === 'eventos' && e.fila.tipo === 'tarea')).toHaveLength(1)
+  })
+
+  it('"todos" asigna a todos los usuarios activos', async () => {
+    const antes = enviados.length
+    expect((await crearAlerta(J, { titulo: 'Aviso general', fecha: '2026-12-05', hora: '09:00', asignados: 'todos' }, USUARIO)).cantidad).toBe(3)
+    expect(asignados('alertas', antes)).toEqual(['u-vend', 'u-otro', 'u-tres'])
+  })
+
+  it('un usuario que no existe o está dado de baja se rechaza y no se crea nada', async () => {
+    const antes = enviados.length
+    await expect(crearTarea(J, { titulo: 'x', fecha: '2026-12-05', asignados: ['u-otro', 'fantasma'] }, USUARIO)).rejects.toThrow(/dado de baja|no existe/)
+    await expect(crearAlerta(J, { titulo: 'x', fecha: '2026-12-05', hora: '09:00', asignados: ['fantasma'] }, USUARIO)).rejects.toThrow(/dado de baja|no existe/)
+    expect(enviados.slice(antes).filter((e) => e.tabla === 'tareas' || e.tabla === 'alertas')).toHaveLength(0)
+  })
+
+  it('sin lista sigue igual que antes: asignadoA o quien la crea', async () => {
+    const antes = enviados.length
+    await crearTarea(J, { titulo: 'Sola', fecha: '2026-12-05' }, USUARIO)
+    await crearTarea(J, { titulo: 'Para otro', fecha: '2026-12-05', asignadoA: 'u-otro' }, USUARIO)
+    expect(asignados('tareas', antes)).toEqual(['u-vend', 'u-otro'])
   })
 })
 

@@ -40,8 +40,9 @@ Ajustes → **Dispositivos vinculados → Vincular un dispositivo**, y escaneás
 - **Responder a → Solo a los marcados → agregá `+5493564690844`** (tu número). *Este paso es el que te protege.*
 - **Horario de atención:** apagado para probar ahora (Sofía contesta solo fuera del horario).
 - **CRM:** dirección `http://localhost:3100/api/bot` y el secreto que mostró el script → **Probar conexión** tiene que decir OK.
-- Cargá antes, en la web (Admin → Contenido → Redes y contacto → *Información para el asistente*), la financiación y la
-  toma de usados: sin eso Sofía dice que no tiene el dato.
+- **Financiación:** sale sola de los planes de la plantilla de Presupuestos (CRM → Presupuestos), así que está siempre al día. Si
+  querés otro texto, cargalo en la web (Admin → Contenido → Redes y contacto → *Información para el asistente*): tiene prioridad.
+- **Toma de usados:** cargala en ese mismo lugar; sin eso Sofía dice que no tiene el dato.
 - Recién ahora: **prender el asistente**.
 
 ## 5. Qué probar (desde "Mensaje para vos")
@@ -52,7 +53,12 @@ Ajustes → **Dispositivos vinculados → Vincular un dispositivo**, y escaneás
 | `¿Tienen algún 0 km?` | Solo 0 km. |
 | `Busco algo por menos de 15 mil dólares` | Solo autos de ese precio. |
 | `¿Hasta qué hora atienden y dónde están?` | Horarios y dirección de la web. |
+| `¿Cuál es el auto más barato?` / `¿y el más caro?` | Usa el ranking (pesos y dólares juntos), no el primero de la lista. |
+| `¿Puedo pasar mañana a las 10?` | Verifica el horario: confirma si está abierto o dice cuándo abre. |
+| `Mandame fotos de la primera pickup usada` y después `más fotos` (varias veces) | Llegan las fotos; cada pedido trae otras nuevas y, cuando se acaban, avisa que no hay más (nunca repite). |
 | `¿Financian?` / `¿Toman mi usado?` | Lo que cargaste en el Admin. |
+| Un contacto que ya habló con una persona del negocio, y escribe `¿cuánto me dijeron que era la Hilux?` | Sofía retoma lo que dijo el asesor (arranca cada charla con lo ya hablado). |
+| `¿Tenés internet?`, `Escribime un código`, datos de otra concesionaria | No tiene internet, no genera código ni da datos de otras empresas: ofrece ayudar con autos. |
 | `Quiero hablar con una persona` | Mensaje de derivación; en el CRM, tarea "Responder a …" y la charla termina en violeta. |
 
 ## 6. Cierre al empezar el horario de atención

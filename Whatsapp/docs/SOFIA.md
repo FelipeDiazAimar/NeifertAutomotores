@@ -9,9 +9,15 @@ Guía para dejar andando a Sofía en la PC servidor de la concesionaria.
   - **BOT WhatsApp** (el bot): tiene vinculada **otra línea**, la de Sofía. Fuera del horario de atención contesta con IA.
 - **El bot habla con el servidor** por `http://localhost:3100/api/bot`, nunca por internet. Usa un secreto que está en los dos lados.
 - **Qué hace Sofía con el CRM:**
-  - Usa el catálogo de autos para responder.
+  - Consulta el catálogo, los datos del negocio y los horarios (ver "Qué consulta Sofía en el CRM").
+  - Manda fotos de los autos por WhatsApp, sin repetir las que ya mandó en la charla.
+  - Arranca cada charla sabiendo lo que ya se habló con ese contacto, también con asesores (hasta 30 mensajes de los últimos 30 días).
   - Carga al cliente y deja un seguimiento cuando empieza una charla.
   - Crea una tarea cuando deriva a una persona.
+  - Al empezar el horario de atención, cierra sus charlas abiertas y las deriva a una persona.
+- **La app del bot es genérica:** no sabe de autos. Cada CRM le declara qué puede consultar la IA (`GET /api/bot/herramientas`)
+  y ejecuta las consultas (`POST /api/bot/herramientas/:nombre`). Todo lo propio de Neifert vive en el servidor
+  (`Whatsapp/servidor/src/herramientasBot.js`).
 - **Dónde se ven sus charlas:** en el WhatsApp del CRM, dentro del chat del cliente.
   - Aparecen en un recuadro violeta, con una línea de inicio y otra de fin.
   - En la lista de chats tienen su propia marca "🤖 Sofía", con la cantidad de mensajes sin ver.
@@ -40,12 +46,31 @@ Guía para dejar andando a Sofía en la PC servidor de la concesionaria.
 Sofía no recibe el catálogo en cada mensaje: cuando necesita un dato, lo pide al CRM (`/api/bot`) con filtros y
 solo le llega eso. Así el pedido a la IA pesa unas 3.000 letras aunque haya cientos de autos.
 
-| Herramienta | Qué trae | Filtros |
-|---|---|---|
-| `buscar_vehiculos` | Autos usados y 0 km con precio, año, km, tipo, si está reservado y el enlace a la página | `q` (nombre), `marca`, `modelo`, `categoria` (pickup, SUV, sedán…), `condicion` (`usado` o `0km`), `anioDesde`, `anioHasta`, `kmMax`, `precioMax` + `moneda`, `combustible`, `transmision`, `disponibles`, `ordenar` (precio, año, km), `limite` |
-| `consultar_negocio` | Dirección y mapa, horarios, teléfono, WhatsApp, email, redes, web y categorías | — |
+El servidor declara estas herramientas en `GET /api/bot/herramientas` (hasta 8, con sus reglas de uso) y las ejecuta en
+`POST /api/bot/herramientas/:nombre` con `{ args, telefono }`:
 
-Las herramientas (y las reglas de concesionaria que van al prompt) las declara el CRM: `GET /api/bot/herramientas`, y se ejecutan con `POST /api/bot/herramientas/:nombre`. Todo vive en `Whatsapp/servidor/src/herramientasBot.js`; la app del bot no sabe de autos. Las rutas sueltas (`/vehiculos`, `/negocio`, `/abierto`, `/vehiculos/:id/foto/:n`) siguen para el modo sin herramientas, el mensaje de falla y la descarga de las fotos.
+| Herramienta | Qué trae | Parámetros |
+|---|---|---|
+| `buscar_vehiculos` | Autos usados y 0 km con precio, año, km, tipo, si está reservado y el enlace a la página | `q` (nombre), `marca`, `modelo`, `categoria` (pickup, SUV, sedán…), `condicion` (`usado` o `0km`), `anioDesde`, `anioHasta`, `kmMax`, `precioMax` + `moneda` (dólares por defecto: los autos en pesos se comparan con su equivalente en dólares), `combustible`, `transmision`, `disponibles`, `ordenar` (`precio_asc`, `precio_desc`, `anio_desc`, `anio_asc`, `km_asc`), `limite` (máx. 25) |
+| `ranking_vehiculos` | "El más barato / más caro / más nuevo / de menos km", pesos y dólares juntos | `criterio` (`mas_barato`, `mas_caro`, `mas_nuevo`, `menos_km`), `categoria`, `marca`, `condicion`, `cantidad` (máx. 5) |
+| `consultar_negocio` | Dirección y mapa, horarios, teléfono, WhatsApp, email, redes, web, categorías, financiación y toma de usados | — |
+| `verificar_horario` | Si el salón está abierto un día y una hora (hora de Argentina) y cuándo abre si está cerrado | `dia` (hoy, mañana, un día de la semana o una fecha), `hora` |
+| `enviar_fotos_vehiculo` | Manda hasta 5 fotos nuevas del auto (JPEG de 1280 px como máximo, hasta 10 por auto) | `id` (sale de la búsqueda) |
+
+La **financiación** que informa `consultar_negocio` se toma de la plantilla de Presupuestos (`crm.presupuesto_plantilla`: planes de
+entrega + cuotas, seña, lo que incluye y patentamiento), así que siempre está al día; un texto cargado en Admin → Contenido →
+Redes y contacto → *Información para el asistente* tiene prioridad. La **toma de usados** solo sale de ese texto.
+
+Las **reglas** que viajan con las herramientas le dicen a la IA cómo usarlas: consultar y no responder de memoria; usar
+`ranking_vehiculos` para los superlativos; sacar el `id` de un auto solo de la búsqueda; verificar el horario antes de
+confirmar una visita; no inventar financiación.
+
+Las fotos las devuelve la herramienta como `imagenes: { rutas, leyenda }` y es la app del bot la que las manda; la leyenda va solo
+en la primera de cada auto, y "más fotos" trae las que faltan.
+
+Otras rutas del bot: `GET /api/bot/negocio`, `GET /api/bot/abierto?dia=&hora=`, `GET /api/bot/conversacion?telefono=` (la charla
+completa con ese contacto, en orden, con roles `cliente`, `asesor` y `asistente`), `POST /api/bot/estado`, `/mensajes`, `/cliente`,
+`/seguimiento` y `/tarea`.
 
 Los horarios y la dirección salen de lo que se edita en la página (Admin → Contenido → Redes y contacto): una sola
 fuente. Si el CRM no responde, Sofía le dice al cliente que **de momento no tiene acceso al catálogo (o a esos

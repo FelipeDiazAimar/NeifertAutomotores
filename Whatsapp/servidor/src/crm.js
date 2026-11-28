@@ -234,20 +234,39 @@ const validarTarea = ({ titulo, fecha }) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')) throw error('Elegí la fecha de la tarea.')
 }
 
-async function tareaDe(cliente, { titulo, descripcion, fecha, hora, prioridad, asignadoA }, usuario, datosEvento = {}, contacto = null) {
-  const fila = {
+/**
+ * A quién va la tarea o alerta: `asignados` (lista de ids, o 'todos' = todos los usuarios activos del CRM) o, como antes,
+ * `asignadoA` (una persona); sin nada, quien la crea. Se genera una por persona. Solo usuarios activos y sin repetidos.
+ */
+export async function destinatarios({ asignados, asignadoA } = {}, usuario) {
+  const pedidos = asignados === 'todos' ? 'todos' : [...new Set((Array.isArray(asignados) ? asignados : []).map((x) => String(x || '').trim()).filter(Boolean))]
+  if (pedidos === 'todos') {
+    const ids = (await usuariosCrm()).map((u) => u.id)
+    if (!ids.length) throw error('No hay usuarios activos a quienes asignar.')
+    return ids
+  }
+  if (!pedidos.length) return [asignadoA || usuario?.id].filter(Boolean)
+  const activos = new Set((await usuariosCrm()).map((u) => u.id))
+  if (pedidos.some((id) => !activos.has(id))) throw error('Alguno de los usuarios elegidos no existe o está dado de baja.')
+  return pedidos
+}
+
+async function tareaDe(cliente, { titulo, descripcion, fecha, hora, prioridad, asignadoA, asignados }, usuario, datosEvento = {}, contacto = null) {
+  const ids = await destinatarios({ asignados, asignadoA }, usuario)
+  const base = {
     titulo: String(titulo).trim().slice(0, 200),
     descripcion: detalleConContacto(descripcion, contacto),
     fecha,
     hora: /^\d{2}:\d{2}$/.test(hora || '') ? hora : null,
     prioridad: ['baja', 'normal', 'alta'].includes(prioridad) ? prioridad : 'normal',
-    asignado_a: asignadoA || usuario?.id || null,
     cliente_id: cliente?.id || null,
     creado_por: usuario?.id || null,
   }
-  const [tarea] = await rest('tareas', { metodo: 'POST', cuerpo: fila })
-  if (cliente) await evento(usuario, cliente.id, 'tarea', { titulo: fila.titulo, done: false, ...datosEvento }).catch(() => {})
-  return { ok: true, tareaId: tarea.id, clienteId: cliente?.id || null, ...(cliente ? {} : { sinCliente: true }) }
+  // Una tarea por destinatario (cada quien la completa por separado).
+  const filas = (ids.length ? ids : [null]).map((id) => ({ ...base, asignado_a: id }))
+  const creadas = await rest('tareas', { metodo: 'POST', cuerpo: filas })
+  if (cliente) await evento(usuario, cliente.id, 'tarea', { titulo: base.titulo, done: false, ...datosEvento }).catch(() => {})
+  return { ok: true, tareaId: creadas[0].id, cantidad: creadas.length, clienteId: cliente?.id || null, ...(cliente ? {} : { sinCliente: true }) }
 }
 
 /** Tarea en el CRM para este cliente. */
@@ -262,30 +281,30 @@ export async function crearTarea(jid, datos = {}, usuario) {
  * elegidas (api/crm/check-alertas.js y alertas.js). A diferencia de la tarea, la hora es
  * obligatoria y siempre tiene a quién avisar.
  */
-export async function crearAlerta(jid, { titulo, descripcion, fecha, hora, asignadoA } = {}, usuario) {
+export async function crearAlerta(jid, { titulo, descripcion, fecha, hora, asignadoA, asignados } = {}, usuario) {
   const limpio = String(titulo || '').trim()
   if (!limpio) throw error('La alerta necesita un título.')
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')) throw error('Elegí la fecha de la alerta.')
   if (!/^\d{2}:\d{2}$/.test(hora || '')) throw error('Elegí la hora de la alerta.')
-  const asignado = asignadoA || usuario?.id
-  if (!asignado) throw error('Elegí a quién avisarle.')
+  const ids = await destinatarios({ asignados, asignadoA }, usuario)
+  if (!ids.length) throw error('Elegí a quién avisarle.')
   const { cliente, contacto } = await destinoDeTarea(jid)
-  const fila = {
+  const base = {
     titulo: limpio.slice(0, 200),
     descripcion: detalleConContacto(descripcion, contacto),
     fecha,
     hora,
-    asignado_a: asignado,
     cliente_id: cliente?.id || null,
     creado_por: usuario?.id || null,
   }
-  const [alerta] = await rest('alertas', { metodo: 'POST', cuerpo: fila })
-  return { ok: true, alertaId: alerta.id, clienteId: cliente?.id || null, ...(cliente ? {} : { sinCliente: true }) }
+  // Una alerta por destinatario: cada quien recibe su propio aviso.
+  const creadas = await rest('alertas', { metodo: 'POST', cuerpo: ids.map((id) => ({ ...base, asignado_a: id })) })
+  return { ok: true, alertaId: creadas[0].id, cantidad: creadas.length, clienteId: cliente?.id || null, ...(cliente ? {} : { sinCliente: true }) }
 }
 
-/** Usuarios activos del CRM, para asignar la tarea o la alerta. */
+/** Usuarios activos del CRM, para asignar la tarea o la alerta. Sin la cuenta genérica "admin" (no es una persona). */
 export async function usuariosCrm() {
-  return rest('usuarios?select=id,nombre,usuario,rol&activo=eq.true&order=nombre.asc')
+  return rest('usuarios?select=id,nombre,usuario,rol&activo=eq.true&usuario=neq.admin&order=nombre.asc')
 }
 
 /* ---------------- Por teléfono (el bot de respuestas automáticas, sin chat) ---------------- */

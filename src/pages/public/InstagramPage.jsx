@@ -125,7 +125,7 @@ export default function InstagramPage() {
   const [page, setPage] = useState(1)
   const [refreshing, setRefreshing] = useState(false)
 
-  const items = instagram.items || []
+  const items = useMemo(() => instagram.items || [], [instagram.items])
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
   const pageItems = useMemo(
     () => items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),

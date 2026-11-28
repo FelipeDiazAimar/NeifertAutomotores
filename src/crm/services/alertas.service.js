@@ -1,5 +1,6 @@
 import { supabase } from '@/services/supabaseClient'
 import { tokenActual } from '@/crm/services/usuarios.service'
+import { filasPorDestinatario } from '@/crm/lib/destinatarios'
 
 const db = () => supabase.schema('crm')
 
@@ -38,10 +39,12 @@ export async function contarPendientes(usuarioId) {
   return count ?? 0
 }
 
+/** Crea la alerta; con `asignados` (varias personas o todos) se crea una por destinatario. Devuelve las filas creadas. */
 export async function crear(data, autorId) {
-  const { data: filas, error } = await db().from('alertas').insert({ ...data, creado_por: autorId }).select()
+  const nuevas = filasPorDestinatario(data).map((f) => ({ ...f, creado_por: autorId }))
+  const { data: filas, error } = await db().from('alertas').insert(nuevas).select()
   if (error) throw error
-  return filas[0]
+  return filas
 }
 
 export async function actualizar(id, data) {

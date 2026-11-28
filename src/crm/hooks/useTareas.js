@@ -39,9 +39,9 @@ export function useTareaMutations() {
 
   const crear = useMutation({
     mutationFn: (data) => svc.crear(data, autorId),
-    onSuccess: () => {
+    onSuccess: (filas) => {
       invalidar()
-      toast.success('Tarea creada.')
+      toast.success(filas?.length > 1 ? `Tarea creada para ${filas.length} personas.` : 'Tarea creada.')
     },
     onError: fail,
   })

@@ -17,7 +17,7 @@ function textoDe(m) {
 /**
  * @param {object[]} mensajes  los del chat (almacen): { ts (segundos), deMi, tipo, texto, eliminado, sofia? }
  * @param {{ limite?: number, dias?: number, ahora?: number }} opciones  los últimos `limite` mensajes de los últimos `dias` días
- * @returns {{ rol: 'cliente'|'asesor'|'sofia', texto: string, ts: number }[]}  ts en ms
+ * @returns {{ rol: 'cliente'|'asesor'|'asistente', texto: string, ts: number }[]}  ts en ms
  */
 export function historialParaBot(mensajes, { limite = 30, dias = 30, ahora = Date.now() } = {}) {
   const desde = ahora - dias * 86400000
@@ -29,7 +29,7 @@ export function historialParaBot(mensajes, { limite = 30, dias = 30, ahora = Dat
     const texto = textoDe(m)
     if (!texto) continue
     // Los de Sofía llevan su propio rol; el resto, del cliente o de una persona del negocio.
-    const rol = m.sofia ? (m.sofia.rol === 'bot' ? 'sofia' : 'cliente') : m.deMi ? 'asesor' : 'cliente'
+    const rol = m.sofia ? (m.sofia.rol === 'bot' ? 'asistente' : 'cliente') : m.deMi ? 'asesor' : 'cliente'
     salida.push({ rol, texto, ts })
   }
   return salida.slice(-Math.min(Math.max(Math.trunc(limite) || 30, 1), 60))

@@ -28,6 +28,15 @@ describe('listar', () => {
     expect(f).toEqual(expect.arrayContaining([['is', 'archivado_en', null]]))
     expect(f.find((x) => x[0] === 'or')[1]).toContain('nombre.ilike.%ana%')
   })
+
+  it('una coma en la búsqueda ("Pérez, Juan") no rompe el or()', async () => {
+    const { client, calls } = makeSupabase({ 'select:clientes': { data: [], error: null, count: 0 } })
+    holder.client = client
+    await svc.listar({ busqueda: 'Pérez, Juan' })
+    const or = calls.find((c) => c.table === 'clientes').filters.find((x) => x[0] === 'or')[1]
+    expect(or).toContain('nombre.ilike.%Pérez Juan%')
+    expect(or.split(',')).toHaveLength(3)
+  })
 })
 
 describe('crear', () => {

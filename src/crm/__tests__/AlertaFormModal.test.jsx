@@ -21,10 +21,10 @@ vi.mock('@/crm/hooks/useCrmUsuarios', () => ({
 }))
 vi.mock('@/crm/hooks/useCrmPerfil', () => ({ useCrmPerfil: () => ({ id: 'u1' }) }))
 vi.mock('@/crm/hooks/useClientes', () => ({
-  useClientes: () => ({ data: { filas: [] } }),
+  useClientes: () => ({ data: { filas: [{ id: 'c1', nombre: 'Juan Pérez', telefono: '3564000000' }] } }),
 }))
 vi.mock('@/crm/hooks/useVehiculos', () => ({
-  useVehiculos: () => ({ data: { filas: [] } }),
+  useVehiculos: () => ({ data: { filas: [{ id: 'v1', marca: 'Fiat', modelo: 'Cronos' }] } }),
 }))
 const activarMock = vi.fn()
 vi.mock('@/crm/hooks/usePushNotifications', () => ({
@@ -77,7 +77,7 @@ describe('AlertaFormModal', () => {
     await waitFor(() => expect(crear).toHaveBeenCalled())
     expect(crear.mock.calls[0][0]).toMatchObject({
       titulo: 'ITV Cronos',
-      asignado_a: 'u1',
+      asignados: ['u1'],
       hora: '09:00',
     })
   })
@@ -135,13 +135,53 @@ describe('AlertaFormModal', () => {
   it('si la alerta es para otro, no pide el permiso', async () => {
     renderModal()
     await userEvent.type(screen.getByLabelText('Título'), 'ITV Cronos')
-    await userEvent.click(screen.getByRole('button', { name: 'Bruno' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Otro' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Bruno' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Otro' }))
     await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
     await waitFor(() => expect(crear).toHaveBeenCalled())
-    expect(crear.mock.calls[0][0]).toMatchObject({ asignado_a: 'u2' })
+    expect(crear.mock.calls[0][0]).toMatchObject({ asignados: ['u2'] })
     expect(activarMock).not.toHaveBeenCalled()
     expect(obtenerMiPerfilMock).not.toHaveBeenCalled()
+  })
+
+  it('"Todos" asigna a todos los usuarios', async () => {
+    renderModal()
+    await userEvent.type(screen.getByLabelText('Título'), 'Reunión')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Todos/ }))
+    expect(screen.getByRole('checkbox', { name: 'Otro' })).toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
+    await waitFor(() => expect(crear).toHaveBeenCalled())
+    expect(crear.mock.calls[0][0].asignados.sort()).toEqual(['u1', 'u2'])
+    // Yo estoy entre los destinatarios: se pide el permiso de avisos.
+    await waitFor(() => expect(activarMock).toHaveBeenCalled())
+  })
+
+  it('puedo elegir varias personas; dejar a nadie bloquea el guardado', async () => {
+    renderModal()
+    await userEvent.type(screen.getByLabelText('Título'), 'Reunión')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Bruno' }))
+    await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
+    expect(await screen.findByText('Elegí a quién se le asigna')).toBeInTheDocument()
+    expect(crear).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Otro' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Bruno' }))
+    await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
+    await waitFor(() => expect(crear).toHaveBeenCalled())
+    expect(crear.mock.calls[0][0].asignados.sort()).toEqual(['u1', 'u2'])
+  })
+
+  it('cliente y vehículo son selects con buscador', async () => {
+    renderModal()
+    await userEvent.type(screen.getByLabelText('Título'), 'Seguimiento')
+    await userEvent.click(screen.getByRole('button', { name: 'Cliente' }))
+    await userEvent.type(screen.getByRole('textbox', { name: /Buscar Cliente/ }), '3564000')
+    await userEvent.click(screen.getByRole('option', { name: /Juan Pérez/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Vehículo' }))
+    await userEvent.type(screen.getByRole('textbox', { name: /Buscar Vehículo/ }), 'cron')
+    await userEvent.click(screen.getByRole('option', { name: /Fiat Cronos/ }))
+    await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
+    await waitFor(() => expect(crear).toHaveBeenCalled())
+    expect(crear.mock.calls[0][0]).toMatchObject({ cliente_id: 'c1', vehiculo_id: 'v1' })
   })
 
   it('si no tengo email, lo pide antes de activar', async () => {
