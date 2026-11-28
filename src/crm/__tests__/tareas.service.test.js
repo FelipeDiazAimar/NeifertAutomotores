@@ -45,6 +45,16 @@ describe('crear', () => {
     expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ entidad: 'cliente', entidadId: 'c1', tipo: 'tarea' }))
   })
 
+  it('para varias personas crea una tarea por destinatario y un solo evento', async () => {
+    const { client, calls } = makeSupabase({ 'insert:tareas': { data: [{ id: 't3', cliente_id: 'c1', titulo: 'X' }, { id: 't4', cliente_id: 'c1', titulo: 'X' }], error: null } })
+    holder.client = client
+    const filas = await svc.crear({ titulo: 'X', fecha: '2026-09-01', cliente_id: 'c1', asignados: ['u1', 'u2'] }, 'u1')
+    expect(filas).toHaveLength(2)
+    const ins = calls.find((c) => c.table === 'tareas' && c.op === 'insert')
+    expect(ins.payload.map((p) => p.asignado_a)).toEqual(['u1', 'u2'])
+    expect(registrar).toHaveBeenCalledTimes(1)
+  })
+
   it('sin cliente ni vehículo NO registra evento', async () => {
     const { client } = makeSupabase({ 'insert:tareas': { data: [{ id: 't2', titulo: 'suelta' }], error: null } })
     holder.client = client

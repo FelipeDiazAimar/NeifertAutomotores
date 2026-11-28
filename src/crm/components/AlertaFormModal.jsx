@@ -10,6 +10,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import Button from '@/components/common/Button'
 import Input from '@/components/common/Input'
 import Select from '@/components/common/Select'
+import SelectBuscable from '@/crm/components/SelectBuscable'
 import { alertaSchema } from '@/crm/lib/alertaSchema'
 import { useAlertaMutations } from '@/crm/hooks/useAlertas'
 import { usePushNotifications } from '@/crm/hooks/usePushNotifications'
@@ -19,6 +20,7 @@ import { useCrmUsuarios } from '@/crm/hooks/useCrmUsuarios'
 import { useCrmPerfil } from '@/crm/hooks/useCrmPerfil'
 import { useClientes } from '@/crm/hooks/useClientes'
 import { useVehiculos } from '@/crm/hooks/useVehiculos'
+import DestinatariosField from '@/crm/components/DestinatariosField'
 
 const hoy = () => new Date().toISOString().slice(0, 10)
 
@@ -65,10 +67,13 @@ export default function AlertaFormModal({
   const [guardandoEmail, setGuardandoEmail] = useState(false)
   const { data: usuarios = [] } = useCrmUsuarios()
   const { id: miId } = useCrmPerfil()
-  const { data: clientesData } = useClientes({ pageSize: 500 })
-  const { data: vehData } = useVehiculos({
+  const [busCliente, setBusCliente] = useState('')
+  const [busVeh, setBusVeh] = useState('')
+  const { data: clientesData, isFetching: buscandoCli } = useClientes({ busqueda: busCliente, pageSize: 30 })
+  const { data: vehData, isFetching: buscandoVeh } = useVehiculos({
+    busqueda: busVeh,
     filtros: { estado: ['disponible'] },
-    pageSize: 300,
+    pageSize: 30,
   })
 
   const {
@@ -84,7 +89,8 @@ export default function AlertaFormModal({
       descripcion: '',
       fecha: hoy(),
       hora: '09:00',
-      asignado_a: miId ?? '',
+      asignado_a: '',
+      asignados: miId ? [miId] : [],
       cliente_id: clienteFijo ?? '',
       vehiculo_id: '',
       ...alerta,
@@ -100,32 +106,33 @@ export default function AlertaFormModal({
       descripcion: '',
       fecha: hoy(),
       hora: '09:00',
-      asignado_a: miId ?? '',
+      asignado_a: '',
+      asignados: miId ? [miId] : [],
       cliente_id: clienteFijo ?? '',
       vehiculo_id: '',
       ...alerta,
     })
   }, [open, alerta, clienteFijo, miId, reset])
 
-  const clienteOpts = [
-    { id: '', label: '— Sin cliente —' },
-    ...(clientesData?.filas ?? []).map((c) => ({ id: c.id, label: c.nombre })),
-  ]
-  const vehOpts = [
-    { id: '', label: '— Sin vehículo —' },
-    ...(vehData?.filas ?? []).map((v) => ({ id: v.id, label: `${v.marca} ${v.modelo}` })),
-  ]
+  // Búsqueda en el servidor: con miles de clientes no alcanza con los primeros que se cargan.
+  const clienteOpts = (clientesData?.filas ?? []).map((c) => ({ id: c.id, label: c.nombre, sub: c.telefono || undefined }))
+  const vehOpts = (vehData?.filas ?? []).map((v) => ({ id: v.id, label: `${v.marca} ${v.modelo}`.trim(), sub: v.anio ? String(v.anio) : undefined }))
+  const etiquetaCliente = alerta?.cliente?.nombre || ''
+  const etiquetaVehiculo = alerta?.vehiculo ? `${alerta.vehiculo.marca} ${alerta.vehiculo.modelo}`.trim() : ''
 
   function submit(data) {
     // Los flags de aviso nunca salen del formulario: solo se resetean acá
     // cuando corresponde (vienen en `data` por el ...alerta de defaultValues).
     const { notificado_push: _np, notificado_email: _ne, ...form } = data
+    const editando = !!alerta?.id
     const limpio = {
       ...form,
       cliente_id: form.cliente_id || null,
       vehiculo_id: form.vehiculo_id || null,
       descripcion: form.descripcion || null,
     }
+    // Al editar la alerta es de una sola persona; los destinatarios múltiples son solo para crear.
+    if (editando) delete limpio.asignados
     const done = async (asignado) => {
       // Si la alerta NO es para mí, cierro como antes: no hay nada que pedir.
       if (!asignado || asignado !== miId) {
@@ -170,7 +177,11 @@ export default function AlertaFormModal({
         { id: alerta.id, data: limpio },
         { onSuccess: () => done(form.asignado_a) }
       )
-    } else crear.mutate(limpio, { onSuccess: () => done(form.asignado_a) })
+    } else {
+      // Si entre los destinatarios estoy yo, sigo con el permiso de avisos y el email; si no, se cierra.
+      const paraMi = form.asignados?.includes(miId)
+      crear.mutate(limpio, { onSuccess: () => done(paraMi ? miId : form.asignados?.[0]) })
+    }
   }
 
   const guardando = crear.isPending || actualizar.isPending
@@ -293,30 +304,45 @@ export default function AlertaFormModal({
                   <p className="text-ink-3 text-xs">
                     Te avisamos por notificación y email justo a esta hora.
                   </p>
-                  <Controller
-                    control={control}
-                    name="asignado_a"
-                    render={({ field }) => (
-                      <Select
-                        label="Asignado a"
-                        options={usuarios.map((u) => ({ id: u.id, label: u.nombre }))}
-                        value={field.value ?? ''}
-                        onChange={field.onChange}
-                        error={errors.asignado_a?.message}
-                      />
-                    )}
-                  />
+                  {alerta?.id ? (
+                    <Controller
+                      control={control}
+                      name="asignado_a"
+                      render={({ field }) => (
+                        <Select
+                          label="Asignado a"
+                          options={usuarios.map((u) => ({ id: u.id, label: u.nombre }))}
+                          value={field.value ?? ''}
+                          onChange={field.onChange}
+                          error={errors.asignado_a?.message}
+                        />
+                      )}
+                    />
+                  ) : (
+                    <Controller
+                      control={control}
+                      name="asignados"
+                      render={({ field }) => (
+                        <DestinatariosField label="Para" usuarios={usuarios} value={field.value} onChange={field.onChange} error={errors.asignados?.message} />
+                      )}
+                    />
+                  )}
 
                   {!clienteFijo && (
                     <Controller
                       control={control}
                       name="cliente_id"
                       render={({ field }) => (
-                        <Select
+                        <SelectBuscable
                           label="Cliente"
+                          vacio="— Sin cliente —"
+                          placeholder="Buscar por nombre o teléfono…"
                           options={clienteOpts}
                           value={field.value ?? ''}
                           onChange={field.onChange}
+                          onBuscar={setBusCliente}
+                          cargando={buscandoCli}
+                          etiquetaInicial={etiquetaCliente}
                         />
                       )}
                     />
@@ -325,11 +351,16 @@ export default function AlertaFormModal({
                     control={control}
                     name="vehiculo_id"
                     render={({ field }) => (
-                      <Select
+                      <SelectBuscable
                         label="Vehículo"
+                        vacio="— Sin vehículo —"
+                        placeholder="Buscar marca o modelo…"
                         options={vehOpts}
                         value={field.value ?? ''}
                         onChange={field.onChange}
+                        onBuscar={setBusVeh}
+                        cargando={buscandoVeh}
+                        etiquetaInicial={etiquetaVehiculo}
                       />
                     )}
                   />

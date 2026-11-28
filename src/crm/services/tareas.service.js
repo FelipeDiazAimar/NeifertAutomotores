@@ -1,5 +1,6 @@
 import { supabase } from '@/services/supabaseClient'
 import { registrar } from './eventos.service.js'
+import { filasPorDestinatario } from '@/crm/lib/destinatarios'
 
 const db = () => supabase.schema('crm')
 const hoyISO = () => new Date().toISOString().slice(0, 10)
@@ -63,15 +64,14 @@ async function evento(fila, done, autorId) {
   })
 }
 
+/** Crea la tarea; con `asignados` (varias personas o todos) se crea una por destinatario. Devuelve las filas creadas. */
 export async function crear(data, autorId) {
-  const { data: filas, error } = await db()
-    .from('tareas')
-    .insert({ ...data, creado_por: autorId })
-    .select()
+  const nuevas = filasPorDestinatario(data).map((f) => ({ ...f, creado_por: autorId }))
+  const { data: filas, error } = await db().from('tareas').insert(nuevas).select()
   if (error) throw error
-  const fila = filas[0]
-  await evento(fila, false, autorId)
-  return fila
+  // Una sola marca en el historial del cliente/vehículo, aunque la tarea sea para varias personas.
+  await evento(filas[0], false, autorId)
+  return filas
 }
 
 export async function actualizar(id, data, autorId) {
