@@ -4,11 +4,21 @@
  * Contrato: { herramientas: [{ nombre, descripcion (400), parametros: { propiedades, requeridos } }] (hasta 8),
  * reglas: [texto (300)] (hasta 10) }. Si un resultado trae `imagenes: { rutas, leyenda }`, la app manda esas fotos por WhatsApp.
  * Las dependencias (catálogo, negocio, fotos) se pasan por parámetro: se prueba sola.
+ * Los pedidos mal hechos (criterio inválido, falta el id...) y los datos que no se pueden leer ({ error: 'sin_acceso' }) vuelven como
+ * resultado con `error` y una `nota`, para que la IA lo corrija o se lo explique al cliente; solo una herramienta inexistente tira 404.
  */
 import { filtrarVehiculos } from './vehiculosFiltro.js'
 import { estaAbierto } from './negocioBot.js'
 
-const error = (mensaje, status = 400) => Object.assign(new Error(mensaje), { status })
+const fallo = (error, nota) => ({ error, nota })
+// Qué dato falta si una herramienta no puede leer el catálogo, el negocio o las fotos (también define cuáles herramientas existen).
+const ACCESO = {
+  buscar_vehiculos: 'el catálogo de vehículos',
+  ranking_vehiculos: 'el catálogo de vehículos',
+  consultar_negocio: 'los horarios, la dirección y los datos de contacto',
+  verificar_horario: 'los horarios de atención',
+  enviar_fotos_vehiculo: 'las fotos de los autos',
+}
 
 const FILTROS = {
   q: { tipo: 'string', descripcion: 'Palabras del nombre del auto (todas tienen que estar), por ejemplo "hilux srx"' },
@@ -50,12 +60,12 @@ export const HERRAMIENTAS = [
   },
   {
     nombre: 'consultar_negocio',
-    descripcion: 'Datos del negocio: dirección y mapa, horarios, teléfono, WhatsApp, email, redes, web, categorías de vehículos y condiciones de financiación y de toma de usados (permuta). Usala para dónde están, horarios, contacto, si financian o si toman usados. Lo que no viene, no está cargado: no lo inventes.',
+    descripcion: 'Datos del negocio: dirección y mapa, horarios de atención, teléfono, WhatsApp, email, redes, web, categorías de vehículos y condiciones de financiación y de toma de usados (permuta). Usala para dónde están, a qué hora atienden, cómo contactarlos, si financian o si toman usados. Si un dato no viene, el negocio no lo cargó: no lo inventes.',
     parametros: { propiedades: {}, requeridos: [] },
   },
   {
     nombre: 'verificar_horario',
-    descripcion: 'Dice si el salón está abierto un día y una hora (hora de Argentina) y cuándo abre si está cerrado. Usala SIEMPRE antes de confirmar que el cliente pase un día y hora ("mañana a las 10", "el sábado a la tarde") o si preguntan si están abiertos en un momento puntual.',
+    descripcion: 'Dice si el salón está abierto un día y una hora (hora de Argentina) y cuándo abre si está cerrado. Usala SIEMPRE antes de confirmar que el cliente pase un día y hora ("mañana a las 10", "el sábado a la tarde", "ahora") o si preguntan si están abiertos en un momento puntual: no lo adivines con el texto de los horarios.',
     parametros: {
       propiedades: {
         dia: { tipo: 'string', descripcion: 'hoy, mañana, pasado mañana, un día de la semana (el próximo) o una fecha (2026-11-28 o 28/11)' },
@@ -72,12 +82,13 @@ export const HERRAMIENTAS = [
 ]
 
 export const REGLAS = [
-  'Los datos que cambian (autos, precios, año, kilómetros, usados o 0 km, horarios, dirección, teléfono, financiación, toma de usados) se consultan con las herramientas: no respondas de memoria.',
+  'Los datos que cambian (autos, precios, año, kilómetros, usados o 0 km, horarios, dirección, teléfono, financiación, toma de usados) se consultan con las herramientas: no respondas de memoria. Pedí solo lo que necesitás, con filtros.',
   'Para "el más barato", "el más caro", "el más nuevo" o "el de menos km" usá ranking_vehiculos; una búsqueda sin orden no sirve para eso.',
   'El id de un auto sale SOLO de los resultados de la búsqueda: nunca lo inventes; si no lo tenés, buscá el auto de nuevo.',
   'Si piden fotos, usá la herramienta de fotos (no digas que no podés). Mandá fotos de uno o dos autos por vez; después decile en una frase que se las mandaste y preguntale si quiere ver otro o coordinar una visita.',
-  'Antes de confirmar que el cliente pase un día y hora, o si preguntan si están abiertos en un momento puntual, usá verificar_horario: si está abierto lo esperan (se atiende sin turno); si está cerrado, decile cuándo abre.',
+  'Antes de confirmar que el cliente pase un día y hora, o si preguntan si están abiertos en un momento puntual, usá verificar_horario: nunca confirmes un horario sin verificarlo. Si está abierto lo esperan (se atiende sin turno); si está cerrado, decile cuándo abre.',
   'Financiación y toma de usados salen de consultar_negocio: si no vienen, el negocio no las cargó; no inventes condiciones y ofrecé que una persona lo vea.',
+  'Los precios pueden estar en pesos o en dólares: para comparar usá siempre las herramientas, que ya comparan ambas monedas. Decí el precio en la moneda en que está publicado el auto.',
 ]
 
 // De cada auto solo lo que sirve para contestar.
@@ -110,16 +121,25 @@ async function buscar(args, { vehiculos }, esRanking) {
 
 /**
  * Ejecuta una herramienta. `deps`: { vehiculos(): lista, negocio(): datos, fotos(id): { nombre, descripcion, fotos } | null }.
- * Tira error con `status` 400 / 404 si el pedido está mal (la app se lo pasa a la IA tal cual).
+ * Pedido mal hecho: { error, nota }. Si una dependencia falla: { error: 'sin_acceso', sin_acceso_a }. Herramienta inexistente: tira error con `status` 404.
  */
 export async function ejecutarHerramienta(nombre, args, deps) {
-  const a = args && typeof args === 'object' && !Array.isArray(args) ? args : {}
+  if (!Object.hasOwn(ACCESO, nombre)) throw Object.assign(new Error(`No existe la herramienta ${String(nombre).slice(0, 40)}.`), { status: 404 })
+  try {
+    return await ejecutar(nombre, args && typeof args === 'object' && !Array.isArray(args) ? args : {}, deps)
+  } catch (err) {
+    console.error(`[herramientas] ${nombre}:`, err?.message)
+    return { error: 'sin_acceso', sin_acceso_a: ACCESO[nombre] }
+  }
+}
+
+async function ejecutar(nombre, a, deps) {
   switch (nombre) {
     case 'buscar_vehiculos':
       return buscar(a, deps, false)
     case 'ranking_vehiculos': {
       const ordenar = ORDEN_RANKING[String(a.criterio ?? '')]
-      if (!ordenar) throw error('El criterio tiene que ser mas_barato, mas_caro, mas_nuevo o menos_km.')
+      if (!ordenar) return fallo('criterio_invalido', 'El criterio tiene que ser mas_barato, mas_caro, mas_nuevo o menos_km.')
       const cantidad = Math.min(Math.max(Number.parseInt(a.cantidad, 10) || 3, 1), 5)
       return buscar({ categoria: a.categoria, marca: a.marca, condicion: a.condicion, ordenar, limite: cantidad }, deps, true)
     }
@@ -127,16 +147,19 @@ export async function ejecutarHerramienta(nombre, args, deps) {
       return deps.negocio()
     case 'verificar_horario':
       return estaAbierto((await deps.negocio()).horarios, { dia: typeof a.dia === 'string' ? a.dia.slice(0, 40) : '', hora: typeof a.hora === 'string' || typeof a.hora === 'number' ? String(a.hora).slice(0, 10) : '' })
-    case 'enviar_fotos_vehiculo': {
-      const id = String(a.id ?? '').trim().slice(0, 80)
-      if (!id) throw error('Falta el id del auto: sale de los resultados de la búsqueda.')
-      const v = await deps.fotos(id)
-      if (!v) throw error('Ese id no corresponde a un auto del catálogo: buscalo de nuevo.', 404)
-      const rutas = v.fotos.slice(0, 10).map((_, i) => `/vehiculos/${encodeURIComponent(id)}/foto/${i}`)
-      if (!rutas.length) return { nombre: v.nombre, nota: 'Ese auto todavía no tiene fotos cargadas.' }
-      return { nombre: v.nombre, total_fotos: rutas.length, imagenes: { rutas, leyenda: String(v.descripcion || v.nombre || '').slice(0, 200) } }
-    }
     default:
-      throw error(`No existe la herramienta ${String(nombre).slice(0, 40)}.`, 404)
+      return fotos(a, deps)
   }
+}
+
+async function fotos(a, { vehiculos, fotos: fotosDe }) {
+  const id = typeof a.id === 'string' || typeof a.id === 'number' ? String(a.id).trim().slice(0, 80) : ''
+  if (!id) return fallo('falta_id', 'Falta el id del auto: sale de los resultados de la búsqueda.')
+  const v = await fotosDe(id) // un id con "../" o inventado simplemente no existe
+  if (!v) return fallo('id_inexistente', 'Ese id no corresponde a un auto del catálogo: buscalo de nuevo con buscar_vehiculos.')
+  if (!v.fotos.length) return { id, nombre: v.nombre, total_fotos: 0, nota: 'Ese auto todavía no tiene fotos cargadas.' }
+  const precio = (await vehiculos().catch(() => [])).find((x) => String(x.id) === id)?.precioTexto
+  const rutas = v.fotos.slice(0, 10).map((_, i) => `/vehiculos/${encodeURIComponent(id)}/foto/${i}`)
+  // La app elige cuáles manda (hasta 5) y no repite las ya enviadas.
+  return { id, nombre: v.nombre, total_fotos: rutas.length, imagenes: { rutas, leyenda: (precio ? `${v.nombre} - ${precio}` : v.descripcion || v.nombre || '').slice(0, 200) } }
 }

@@ -65,8 +65,13 @@ Las **reglas** que viajan con las herramientas le dicen a la IA cómo usarlas: c
 `ranking_vehiculos` para los superlativos; sacar el `id` de un auto solo de la búsqueda; verificar el horario antes de
 confirmar una visita; no inventar financiación.
 
-Las fotos las devuelve la herramienta como `imagenes: { rutas, leyenda }` y es la app del bot la que las manda; la leyenda va solo
-en la primera de cada auto, y "más fotos" trae las que faltan.
+Las fotos las devuelve la herramienta como `imagenes: { rutas, leyenda }` (la leyenda lleva nombre y precio, y el resultado trae
+`total_fotos`) y es la app del bot la que las manda; la leyenda va solo en la primera de cada auto, y "más fotos" trae las que faltan.
+
+Los pedidos mal hechos vuelven como `{ error, nota }` (`criterio_invalido`, `falta_id`, `id_inexistente`) para que la IA los corrija: los
+argumentos se acotan (`limite` 1 a 25, `cantidad` 1 a 5) y un id raro, como `../x`, simplemente no existe. Si el CRM no puede leer el catálogo,
+el negocio o los horarios, la herramienta devuelve `{ error: 'sin_acceso', sin_acceso_a }` (el detalle queda en el log del servidor) y Sofía
+avisa que de momento no tiene acceso a eso. Solo una herramienta inexistente da 404.
 
 Otras rutas del bot: `GET /api/bot/negocio`, `GET /api/bot/abierto?dia=&hora=`, `GET /api/bot/conversacion?telefono=` (la charla
 completa con ese contacto, en orden, con roles `cliente`, `asesor` y `asistente`), `POST /api/bot/estado`, `/mensajes`, `/cliente`,
