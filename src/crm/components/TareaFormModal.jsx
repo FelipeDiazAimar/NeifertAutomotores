@@ -11,6 +11,8 @@ import Button from '@/components/common/Button'
 import Input from '@/components/common/Input'
 import Select from '@/components/common/Select'
 import SelectBuscable from '@/crm/components/SelectBuscable'
+import { opcionesAsignado } from '@/crm/lib/destinatarios'
+import { opcionesClientes, opcionesVehiculos } from '@/crm/lib/opcionesSelect'
 import { tareaSchema } from '@/crm/lib/tareaSchema'
 import { useTareaMutations } from '@/crm/hooks/useTareas'
 import { useCrmUsuarios } from '@/crm/hooks/useCrmUsuarios'
@@ -81,8 +83,8 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
   }, [open, tarea, clienteFijo, miId, reset])
 
   // Búsqueda en el servidor: con miles de clientes no alcanza con los primeros que se cargan.
-  const clienteOpts = (clientesData?.filas ?? []).map((c) => ({ id: c.id, label: c.nombre, sub: c.telefono || undefined }))
-  const vehOpts = (vehData?.filas ?? []).map((v) => ({ id: v.id, label: `${v.marca} ${v.modelo}`.trim(), sub: v.anio ? String(v.anio) : undefined }))
+  const clienteOpts = opcionesClientes(clientesData?.filas)
+  const vehOpts = opcionesVehiculos(vehData?.filas)
   const etiquetaCliente = tarea?.cliente?.nombre || ''
   const etiquetaVehiculo = tarea?.vehiculo ? `${tarea.vehiculo.marca} ${tarea.vehiculo.modelo}`.trim() : ''
 
@@ -163,7 +165,7 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
                       render={({ field }) => (
                         <Select
                           label="Asignado a"
-                          options={usuarios.map((u) => ({ id: u.id, label: u.nombre }))}
+                          options={opcionesAsignado(usuarios, tarea?.asignado_a)}
                           value={field.value ?? ''}
                           onChange={field.onChange}
                         />

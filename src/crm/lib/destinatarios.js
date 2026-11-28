@@ -4,8 +4,18 @@
  * (cada quien la completa y recibe su aviso por separado).
  */
 
-/** Los usuarios a los que se les puede asignar algo: los activos (un usuario sin `activo` cargado cuenta como activo). */
-export const usuariosAsignables = (usuarios = []) => usuarios.filter((u) => u && u.id && u.activo !== false)
+/** La cuenta genérica del sistema ("admin"): no es una persona, así que no se le asigna nada. (Cristian u otros con rol admin sí son personas.) */
+export const esCuentaDelSistema = (u) => String(u?.usuario ?? '').trim().toLowerCase() === 'admin'
+
+/** Los usuarios a los que se les puede asignar algo: los activos y que sean personas (un usuario sin `activo` cargado cuenta como activo). */
+export const usuariosAsignables = (usuarios = []) => usuarios.filter((u) => u && u.id && u.activo !== false && !esCuentaDelSistema(u))
+
+/** Opciones del selector "Asignado a" al editar: los asignables y, si hace falta, quien la tiene hoy (aunque sea la cuenta del sistema). */
+export const opcionesAsignado = (usuarios = [], actualId = '') => {
+  const lista = usuariosAsignables(usuarios)
+  const actual = actualId && !lista.some((u) => u.id === actualId) ? usuarios.find((u) => u?.id === actualId) : null
+  return [...(actual ? [actual] : []), ...lista].map((u) => ({ id: u.id, label: u.nombre }))
+}
 
 /** Ids de la selección, sin repetidos ni vacíos. */
 export const idsUnicos = (ids = []) => [...new Set((Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && x))]

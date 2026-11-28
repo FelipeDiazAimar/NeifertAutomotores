@@ -302,9 +302,9 @@ export async function crearAlerta(jid, { titulo, descripcion, fecha, hora, asign
   return { ok: true, alertaId: creadas[0].id, cantidad: creadas.length, clienteId: cliente?.id || null, ...(cliente ? {} : { sinCliente: true }) }
 }
 
-/** Usuarios activos del CRM, para asignar la tarea o la alerta. */
+/** Usuarios activos del CRM, para asignar la tarea o la alerta. Sin la cuenta genérica "admin" (no es una persona). */
 export async function usuariosCrm() {
-  return rest('usuarios?select=id,nombre,usuario,rol&activo=eq.true&order=nombre.asc')
+  return rest('usuarios?select=id,nombre,usuario,rol&activo=eq.true&usuario=neq.admin&order=nombre.asc')
 }
 
 /* ---------------- Por teléfono (el bot de respuestas automáticas, sin chat) ---------------- */

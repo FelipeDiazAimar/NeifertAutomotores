@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronDown, Check, Search } from 'lucide-react'
+import { ChevronDown, Check, Search, X } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
 const sinTildes = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
@@ -62,6 +62,7 @@ export default function SelectBuscable({
     return t ? lista.filter((o) => sinTildes(`${o.label} ${o.sub ?? ''}`).includes(t)) : lista
   }, [options, q])
   const conVacio = !!vacio && !q.trim()
+  const limpiable = !!vacio // con "— Sin …" disponible, lo elegido se puede quitar (con la X o volviendo a tocarlo)
 
   function elegir(id) {
     setElegida({ id, label: options.find((o) => o.id === id)?.label ?? '' })
@@ -96,23 +97,37 @@ export default function SelectBuscable({
       {label && (
         <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-3">{label}</span>
       )}
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={label}
-        onClick={() => {
-          setOpen((o) => !o)
-          setActivo(0)
-        }}
-        className={cn(
-          'glass field-glass flex h-12 w-full items-center gap-2.5 rounded-2xl px-3.5 text-left text-sm transition-colors',
-          (open || error) && 'border-neifert',
+      <div className="relative">
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label={label}
+          onClick={() => {
+            setOpen((o) => !o)
+            setActivo(0)
+          }}
+          className={cn(
+            'glass field-glass flex h-12 w-full items-center gap-2.5 rounded-2xl px-3.5 text-left text-sm transition-colors',
+            limpiable && value && 'pr-14',
+            (open || error) && 'border-neifert',
+          )}
+        >
+          <span className={cn('flex-1 truncate', actual ? 'text-ink' : 'text-ink-3')}>{actual || vacio || placeholder}</span>
+          <ChevronDown size={16} className={cn('shrink-0 text-ink-3 transition-transform', open && 'rotate-180')} />
+        </button>
+        {limpiable && value && (
+          <button
+            type="button"
+            aria-label={`Quitar ${label ?? 'selección'}`}
+            title="Quitar"
+            onClick={() => elegir('')}
+            className="absolute right-9 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-ink-3 transition-colors hover:bg-surface hover:text-ink"
+          >
+            <X size={14} />
+          </button>
         )}
-      >
-        <span className={cn('flex-1 truncate', actual ? 'text-ink' : 'text-ink-3')}>{actual || vacio || placeholder}</span>
-        <ChevronDown size={16} className={cn('shrink-0 text-ink-3 transition-transform', open && 'rotate-180')} />
-      </button>
+      </div>
 
       <AnimatePresence>
         {open && (
@@ -162,7 +177,7 @@ export default function SelectBuscable({
                     type="button"
                     role="option"
                     aria-selected={o.id === value}
-                    onClick={() => elegir(o.id)}
+                    onClick={() => elegir(limpiable && o.id === value ? '' : o.id)}
                     className={cn(
                       'flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-surface',
                       o.id === value ? 'text-neifert' : 'text-ink',

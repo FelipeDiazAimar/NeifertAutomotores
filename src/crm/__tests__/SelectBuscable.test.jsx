@@ -85,4 +85,25 @@ describe('SelectBuscable', () => {
     await userEvent.type(caja(), 'ana')
     await waitFor(() => expect(onBuscar).toHaveBeenLastCalledWith('ana'), { timeout: 1500 })
   })
+
+  it('lo elegido se puede quitar con la X', async () => {
+    render(<Wrapper inicial="c2" />)
+    expect(screen.getByRole('button', { name: 'Quitar Cliente' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar Cliente' }))
+    expect(screen.getByTestId('valor')).toBeEmptyDOMElement()
+    expect(screen.getByRole('button', { name: 'Cliente' })).toHaveTextContent('— Sin cliente —')
+    expect(screen.queryByRole('button', { name: 'Quitar Cliente' })).not.toBeInTheDocument()
+  })
+
+  it('volver a tocar la opción ya elegida la deselecciona', async () => {
+    render(<Wrapper inicial="c3" />)
+    await abrir()
+    await userEvent.click(screen.getByRole('option', { name: /Ana Pérez/ }))
+    expect(screen.getByTestId('valor')).toBeEmptyDOMElement()
+  })
+
+  it('sin opción "vacío" no hay X ni se deselecciona (campo obligatorio)', async () => {
+    render(<SelectBuscable label="Cliente" options={CLIENTES} value="c1" onChange={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Quitar Cliente' })).not.toBeInTheDocument()
+  })
 })
