@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLenis } from 'lenis/react'
@@ -54,6 +54,8 @@ function useLockScroll(open, onClose) {
 export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGuardado }) {
   useLockScroll(open, onClose)
   const { crear, actualizar } = useTareaMutations()
+  // Guarda síncrona contra doble envío (isPending tarda un render en reflejarse). Se libera al abrir o ante un error.
+  const enviandoRef = useRef(false)
   const { data: usuarios = [] } = useCrmUsuarios()
   const { id: miId } = useCrmPerfil()
   const [busCliente, setBusCliente] = useState('')
@@ -75,6 +77,7 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
   // Reset cuando cambia la tarea o se abre para alta.
   useEffect(() => {
     if (!open) return
+    enviandoRef.current = false
     reset({
       titulo: '', descripcion: '', fecha: hoy(), hora: '', prioridad: 'normal',
       asignado_a: miId ?? '', asignados: miId ? [miId] : [], cliente_id: clienteFijo ?? '', vehiculo_id: '',
@@ -89,6 +92,7 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
   const etiquetaVehiculo = tarea?.vehiculo ? `${tarea.vehiculo.marca} ${tarea.vehiculo.modelo}`.trim() : ''
 
   function submit(data) {
+    if (enviandoRef.current) return
     const editando = !!tarea?.id
     if (!editando && !data.asignados?.length) {
       setError('asignados', { message: 'Elegí a quién se le asigna' })
@@ -104,12 +108,14 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
     }
     // Al editar la tarea es de una sola persona; los destinatarios múltiples son solo para crear.
     if (editando) delete limpio.asignados
+    enviandoRef.current = true
     const done = () => {
       onClose()
       onGuardado?.()
     }
-    if (tarea?.id) actualizar.mutate({ id: tarea.id, data: limpio }, { onSuccess: done })
-    else crear.mutate(limpio, { onSuccess: done })
+    const opciones = { onSuccess: done, onError: () => { enviandoRef.current = false } }
+    if (tarea?.id) actualizar.mutate({ id: tarea.id, data: limpio }, opciones)
+    else crear.mutate(limpio, opciones)
   }
 
   const guardando = crear.isPending || actualizar.isPending
@@ -145,7 +151,7 @@ export default function TareaFormModal({ open, onClose, tarea, clienteFijo, onGu
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit(submit)} className="space-y-3">
+              <form onSubmit={(e) => handleSubmit(submit)(e)} className="space-y-3">
                 <Input label="Título" {...register('titulo')} error={errors.titulo?.message} />
                 <Input as="textarea" label="Descripción" {...register('descripcion')} />
                 <div className="grid grid-cols-2 gap-3">

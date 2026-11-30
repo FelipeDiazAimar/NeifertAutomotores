@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLenis } from 'lenis/react'
@@ -64,6 +64,9 @@ export default function AlertaFormModal({
   const { crear, actualizar } = useAlertaMutations()
   const { activar } = usePushNotifications()
   const [pasoEmail, setPasoEmail] = useState(false)
+  // Guarda síncrona contra doble envío: `isPending` tarda un render en reflejarse y, tras crear, el modal
+  // sigue abierto mientras se consulta el perfil. Se libera al abrir o ante un error.
+  const enviandoRef = useRef(false)
   const [email, setEmail] = useState('')
   const [errorEmail, setErrorEmail] = useState('')
   const [guardandoEmail, setGuardandoEmail] = useState(false)
@@ -103,6 +106,7 @@ export default function AlertaFormModal({
   // resetean en cerrarTodo, único camino de salida del modal.)
   useEffect(() => {
     if (!open) return
+    enviandoRef.current = false
     reset({
       titulo: '',
       descripcion: '',
@@ -123,6 +127,8 @@ export default function AlertaFormModal({
   const etiquetaVehiculo = alerta?.vehiculo ? `${alerta.vehiculo.marca} ${alerta.vehiculo.modelo}`.trim() : ''
 
   function submit(data) {
+    if (enviandoRef.current) return
+    enviandoRef.current = true
     // Los flags de aviso nunca salen del formulario: solo se resetean acá
     // cuando corresponde (vienen en `data` por el ...alerta de defaultValues).
     const { notificado_push: _np, notificado_email: _ne, ...form } = data
@@ -177,12 +183,15 @@ export default function AlertaFormModal({
       }
       actualizar.mutate(
         { id: alerta.id, data: limpio },
-        { onSuccess: () => done(form.asignado_a) }
+        { onSuccess: () => done(form.asignado_a), onError: () => { enviandoRef.current = false } }
       )
     } else {
       // Si entre los destinatarios estoy yo, sigo con el permiso de avisos y el email; si no, se cierra.
       const paraMi = form.asignados?.includes(miId)
-      crear.mutate(limpio, { onSuccess: () => done(paraMi ? miId : form.asignados?.[0]) })
+      crear.mutate(limpio, {
+        onSuccess: () => done(paraMi ? miId : form.asignados?.[0]),
+        onError: () => { enviandoRef.current = false },
+      })
     }
   }
 
@@ -287,7 +296,7 @@ export default function AlertaFormModal({
                   </div>
                 </form>
               ) : (
-                <form onSubmit={handleSubmit(submit)} className="space-y-3">
+                <form onSubmit={(e) => handleSubmit(submit)(e)} className="space-y-3">
                   <Input
                     label="Título"
                     {...register('titulo')}
