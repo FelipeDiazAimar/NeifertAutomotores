@@ -5,7 +5,7 @@ import { filasPorDestinatario } from '@/crm/lib/destinatarios'
 const db = () => supabase.schema('crm')
 
 const SELECT =
-  '*, asignado:usuarios!alertas_asignado_a_fkey(nombre), cliente:clientes(nombre), vehiculo:vehiculos(marca,modelo)'
+  '*, asignado:usuarios!alertas_asignado_a_fkey(nombre,telefono), cliente:clientes(nombre), vehiculo:vehiculos(marca,modelo)'
 
 export async function listar({ filtros = {}, incluirHechas = false } = {}) {
   let q = db().from('alertas').select(SELECT)

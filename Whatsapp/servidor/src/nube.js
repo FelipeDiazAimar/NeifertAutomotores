@@ -192,20 +192,31 @@ export function puedeTomar(actual, miId, ahora = Date.now(), forzar = false) {
 /** Toma la línea o devuelve { ocupada: {...} }. Solo con base compartida y número definido. */
 export async function tomarServidor() {
   if (!NUMERO) return { ok: true }
-  const db = base()
   const miId = idInstancia()
   const datos = () => JSON.stringify({ id: miId, host: os.hostname(), carpeta: path.resolve(DATA_DIR), crmUrl: CRM_URL, ts: Date.now() })
-  const { rows } = await db.query("select valor from wa.estado where linea = $1 and clave = 'servidor'", [NUMERO])
+  const { rows } = await base().query("select valor from wa.estado where linea = $1 and clave = 'servidor'", [NUMERO])
   const actual = rows[0]?.valor
   if (!puedeTomar(actual, miId, Date.now(), ['1', 'si', 'true'].includes(String(process.env.WA_TOMAR_CONTROL).toLowerCase()))) return { ok: false, ocupada: actual }
+  // base() en cada latido, no el pool del arranque: al volver de una suspensión renovarConexiones()
+  // cierra ese pool y el latido quedaba fallando callado (la línea parecía libre para otro servidor).
   const guardar = () =>
-    db.query(
+    base().query(
       `insert into wa.estado (linea, clave, valor, actualizado_en) values ($1, 'servidor', $2::jsonb, now())
        on conflict (linea, clave) do update set valor = excluded.valor, actualizado_en = now()`,
       [NUMERO, datos()],
     )
   await guardar()
-  latido = setInterval(() => guardar().catch(() => {}), LATIDO_MS)
+  let fallando = false
+  latido = setInterval(
+    () =>
+      guardar()
+        .then(() => (fallando = false))
+        .catch((err) => {
+          if (!fallando) log('aviso', 'No se pudo renovar el candado de la línea', err.message)
+          fallando = true
+        }),
+    LATIDO_MS,
+  )
   latido.unref()
   return { ok: true }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { revisarAlertas, telefonoEmpleado, textoAlerta, tocaAvisar } from '../src/alertas.js'
+import { revisarAlertas, telefonoEmpleado, textoAlerta, tocaAvisar, vueltaAlertas } from '../src/alertas.js'
 
 // 10:05 en Argentina = 13:05 UTC.
 const AHORA = new Date('2026-11-10T13:10:00Z')
@@ -85,5 +85,21 @@ describe('alertas del CRM por WhatsApp', () => {
     d.conectado = () => false
     expect(await revisarAlertas(d)).toBe(0)
     expect(consultas).toBe(0)
+  })
+})
+
+describe('vueltaAlertas', () => {
+  it('una vuelta colgada se corta por el tope y la siguiente vuelve a revisar', async () => {
+    const anotados = []
+    let consultas = 0
+    const base = { conectado: () => true, log: () => {}, anotar: async (e) => anotados.push(e) }
+    const colgada = { ...base, rest: () => { consultas++; return new Promise(() => {}) } }
+    await vueltaAlertas(colgada, 20)
+    expect(anotados[0]).toMatchObject({ conectado: true, enviadas: 0 })
+    expect(anotados[0].error).toMatch(/tardó más/)
+    const bien = { ...base, rest: async () => { consultas++; return [] } }
+    await vueltaAlertas(bien, 20)
+    expect(consultas).toBe(2)
+    expect(anotados[1]).toMatchObject({ enviadas: 0, error: null })
   })
 })

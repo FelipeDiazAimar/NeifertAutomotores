@@ -40,7 +40,7 @@ import { claveFoto, recuperarFoto } from './src/fotos.js'
 import { DONDE, leer as leerGuardado, servir } from './src/archivos.js'
 import { exportarConArchivos, nombreArchivo, textoDeChat, zipEnVivo } from './src/exportar.js'
 import { importarRespaldo } from './src/importar.js'
-import { cerrarLecturaAlApagar, reabrirLecturaAlEncender, registrarCrm, soltarServidor, tomarServidor } from './src/nube.js'
+import { cerrarLecturaAlApagar, guardarEstadoNube, reabrirLecturaAlEncender, registrarCrm, soltarServidor, tomarServidor } from './src/nube.js'
 
 // Freno de seguridad: accesible desde otras PC o desde internet, sin login cualquiera
 // podría escribir con el número de la concesionaria. En ese caso no se arranca.
@@ -575,6 +575,7 @@ const servidor = app.listen(PUERTO, HOST, () => {
       abrirChat: (tel) => sinUsuario(() => wa.abrirChat(tel)),
       enviarTexto: (jid, texto) => sinUsuario(() => wa.enviarTexto(jid, texto)),
       conectado: () => wa.estadoConexion(null).conexion === 'conectado',
+      anotar: (estado) => guardarEstadoNube('alertas', estado),
       log,
     })
   }

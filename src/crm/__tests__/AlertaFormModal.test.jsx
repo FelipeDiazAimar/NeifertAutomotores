@@ -93,6 +93,7 @@ describe('AlertaFormModal', () => {
         asignado_a: 'u1',
         notificado_push: true,
         notificado_email: true,
+        notificado_whatsapp: true,
       },
     })
     await elegirHora(screen.getByLabelText('Hora'), '11:00')
@@ -102,6 +103,7 @@ describe('AlertaFormModal', () => {
     expect(actualizar.mock.calls[0][1]).toMatchObject({
       notificado_push: false,
       notificado_email: false,
+      notificado_whatsapp: false,
     })
   })
 
@@ -116,12 +118,14 @@ describe('AlertaFormModal', () => {
         asignado_a: 'u1',
         notificado_push: true,
         notificado_email: true,
+        notificado_whatsapp: true,
       },
     })
     await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
     await waitFor(() => expect(actualizar).toHaveBeenCalled())
     expect(actualizar.mock.calls[0][1]).not.toHaveProperty('notificado_push')
     expect(actualizar.mock.calls[0][1]).not.toHaveProperty('notificado_email')
+    expect(actualizar.mock.calls[0][1]).not.toHaveProperty('notificado_whatsapp')
   })
 
   it('al crear una alerta para mí, pide el permiso de notificaciones', async () => {

@@ -131,7 +131,7 @@ export default function AlertaFormModal({
     enviandoRef.current = true
     // Los flags de aviso nunca salen del formulario: solo se resetean acá
     // cuando corresponde (vienen en `data` por el ...alerta de defaultValues).
-    const { notificado_push: _np, notificado_email: _ne, ...form } = data
+    const { notificado_push: _np, notificado_email: _ne, notificado_whatsapp: _nw, ...form } = data
     const editando = !!alerta?.id
     const limpio = {
       ...form,
@@ -180,6 +180,7 @@ export default function AlertaFormModal({
       ) {
         limpio.notificado_push = false
         limpio.notificado_email = false
+        limpio.notificado_whatsapp = false
       }
       actualizar.mutate(
         { id: alerta.id, data: limpio },
