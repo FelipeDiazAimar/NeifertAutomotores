@@ -79,23 +79,42 @@ export async function revisarAlertas({ rest, abrirChat, enviarTexto, conectado, 
 let vigilando = false
 let revisando = false
 let ultimoError = ''
+// Tope de una vuelta: un envío colgado (p. ej. el socket viejo tras una reconexión) dejaba
+// "revisando" en true para siempre y no se avisaba nada más hasta reiniciar el servidor.
+export const VUELTA_MAX_MS = 3 * 60 * 1000
+
+export function conTope(promesa, ms = VUELTA_MAX_MS) {
+  let t
+  const tope = new Promise((_, rechazar) => {
+    t = setTimeout(() => rechazar(new Error(`La revisión tardó más de ${Math.round(ms / 1000)} s`)), ms)
+  })
+  return Promise.race([promesa, tope]).finally(() => clearTimeout(t))
+}
+
+/** Una vuelta del vigía: nunca queda colgada y deja su resultado en deps.anotar (si está). */
+export async function vueltaAlertas(deps, ms = VUELTA_MAX_MS) {
+  if (revisando) return
+  revisando = true
+  const estado = { ts: Date.now(), conectado: !!deps.conectado(), enviadas: 0, error: null }
+  try {
+    estado.enviadas = await conTope(revisarAlertas(deps), ms)
+    if (estado.enviadas) deps.log('ok', 'Alertas del CRM por WhatsApp', `${estado.enviadas} enviada${estado.enviadas === 1 ? '' : 's'}`)
+    ultimoError = ''
+  } catch (err) {
+    estado.error = err.message
+    // Una vez por error distinto, no cada minuto (p. ej. falta la columna en la base).
+    if (err.message !== ultimoError) deps.log('aviso', 'No se pudieron revisar las alertas del CRM', err.message)
+    ultimoError = err.message
+  } finally {
+    revisando = false
+  }
+  // Queda en la base (wa.estado, clave 'alertas') para ver desde afuera si el vigía anda.
+  await deps.anotar?.(estado).catch(() => {})
+}
+
 /** Arranca la revisión cada minuto (una sola vez). */
 export function vigilarAlertas(deps) {
   if (vigilando) return
   vigilando = true
-  setInterval(async () => {
-    if (revisando) return
-    revisando = true
-    try {
-      const n = await revisarAlertas(deps)
-      if (n) deps.log('ok', 'Alertas del CRM por WhatsApp', `${n} enviada${n === 1 ? '' : 's'}`)
-      ultimoError = ''
-    } catch (err) {
-      // Una vez por error distinto, no cada minuto (p. ej. falta la columna en la base).
-      if (err.message !== ultimoError) deps.log('aviso', 'No se pudieron revisar las alertas del CRM', err.message)
-      ultimoError = err.message
-    } finally {
-      revisando = false
-    }
-  }, CADA_MS).unref()
+  setInterval(() => vueltaAlertas(deps), CADA_MS).unref()
 }
