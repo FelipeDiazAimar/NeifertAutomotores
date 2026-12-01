@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, Check, Mail, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { Bell, Check, Mail, MessageCircle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import Badge from '@/components/common/Badge'
 import Modal from '@/components/common/Modal'
 import Button from '@/components/common/Button'
@@ -51,6 +51,18 @@ export default function AlertaRow({ alerta: a, onToggle, onEditar, onEliminar, p
           <span>{a.fecha} · {a.hora}</span>
           <Canal enviado={a.notificado_push} tituloEnviado="Notificación web enviada" tituloPendiente="Notificación web pendiente" label="Web" Icon={Bell} />
           <Canal enviado={a.notificado_email} tituloEnviado="Email enviado" tituloPendiente="Email pendiente" label="Mail" Icon={Mail} />
+          {/* Sin teléfono el servidor la marca igual (no hay a dónde mandarla): no cuenta como enviada. */}
+          <Canal
+            enviado={a.notificado_whatsapp && !!a.asignado?.telefono}
+            tituloEnviado="WhatsApp enviado"
+            tituloPendiente={
+              a.asignado && !a.asignado.telefono
+                ? `No se manda por WhatsApp: ${a.asignado.nombre} no tiene teléfono cargado`
+                : 'WhatsApp pendiente: sale a la hora de la alerta si el servidor de WhatsApp está conectado'
+            }
+            label="WhatsApp"
+            Icon={MessageCircle}
+          />
           {a.cliente && (
             <Link to={`/crm/clientes/${a.cliente_id}`} onClick={(e) => e.stopPropagation()} className="hover:text-neifert">
               <Badge variant="neutral">{a.cliente.nombre}</Badge>
