@@ -51,6 +51,8 @@ export default function AppRouter() {
         <Route path="/catalogo/:id" element={<VehicleDetailPage variant="usados" />} />
         <Route path="/catalogo-0km" element={<CatalogPage key="cero" variant="cero" />} />
         <Route path="/catalogo-0km/:id" element={<VehicleDetailPage variant="cero" />} />
+        <Route path="/entregas" element={<CatalogPage key="entregas" variant="entregas" />} />
+        <Route path="/entregas/:id" element={<VehicleDetailPage variant="entregas" />} />
         <Route path="/instagram" element={<InstagramPage />} />
         <Route path="/sobre-nosotros" element={<SobreNosotrosPage />} />
         <Route path="/cita" element={<AppointmentPage />} />
