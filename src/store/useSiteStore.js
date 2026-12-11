@@ -156,6 +156,7 @@ const DEFAULT_CONTENT = {
           { label: 'Entregas', href: '/entregas' },
           { label: 'Instagram', href: '/instagram' },
           { label: 'Coordinar cita', href: '/cita' },
+          { label: 'Sobre Nosotros', href: '/sobre-nosotros' },
         ],
       },
       {
