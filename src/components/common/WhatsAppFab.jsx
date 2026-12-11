@@ -26,6 +26,22 @@ function loadPosition() {
   }
 }
 
+// Margen mínimo (px) entre el botón y el borde de la pantalla.
+const EDGE_MARGIN = 8
+
+/** Corrección (dx, dy) para que un rect quede dentro de la pantalla. */
+function correccionDentroDePantalla(rect) {
+  const w = window.innerWidth
+  const h = window.innerHeight
+  let dx = 0
+  let dy = 0
+  if (rect.left < EDGE_MARGIN) dx = EDGE_MARGIN - rect.left
+  else if (rect.right > w - EDGE_MARGIN) dx = w - EDGE_MARGIN - rect.right
+  if (rect.top < EDGE_MARGIN) dy = EDGE_MARGIN - rect.top
+  else if (rect.bottom > h - EDGE_MARGIN) dy = h - EDGE_MARGIN - rect.bottom
+  return { dx, dy }
+}
+
 function savePosition(pos) {
   try {
     localStorage.setItem(POSITION_KEY, JSON.stringify(pos))
@@ -44,7 +60,6 @@ export default function WhatsAppFab({ message = GENERAL_INQUIRY_MESSAGE }) {
   const href = waLink(phone, message)
   const [pos, setPos] = useState(loadPosition)
   const draggedRef = useRef(false)
-  const constraintsRef = useRef(null)
   const fabRef = useRef(null)
   const dragControls = useDragControls()
   // Long-press táctil: timer pendiente, punto inicial y si ya quedó "armado".
@@ -73,6 +88,28 @@ export default function WhatsAppFab({ message = GENERAL_INQUIRY_MESSAGE }) {
     }
   }, [])
 
+  // Sin dragConstraints de framer-motion a propósito: con ellos, framer
+  // re-mide y reubica el botón en cada "resize" de la ventana, y en móvil
+  // la barra de direcciones dispara resizes durante el scroll → el botón
+  // saltaba y se trababa. Acá solo se corrige si de verdad quedó afuera
+  // (rotar el celular, achicar la ventana).
+  useEffect(() => {
+    const onResize = () => {
+      const el = fabRef.current
+      if (!el) return
+      const { dx, dy } = correccionDentroDePantalla(el.getBoundingClientRect())
+      if (dx || dy) {
+        setPos((p) => {
+          const next = { x: p.x + dx, y: p.y + dy }
+          savePosition(next)
+          return next
+        })
+      }
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
   const onPointerDown = (e) => {
     if (e.pointerType === 'mouse') {
       dragControls.start(e)
@@ -97,7 +134,8 @@ export default function WhatsAppFab({ message = GENERAL_INQUIRY_MESSAGE }) {
     // El dedo se movió antes del long-press: es un scroll, no un arrastre.
     if (
       p.timer &&
-      (Math.abs(e.clientX - p.x) > DRAG_THRESHOLD || Math.abs(e.clientY - p.y) > DRAG_THRESHOLD)
+      (Math.abs(e.clientX - p.x) > DRAG_THRESHOLD ||
+        Math.abs(e.clientY - p.y) > DRAG_THRESHOLD)
     ) {
       cancelPress()
     }
@@ -116,58 +154,68 @@ export default function WhatsAppFab({ message = GENERAL_INQUIRY_MESSAGE }) {
   }
 
   return (
-    <>
-      {/* Límites de arrastre: toda la ventana. Invisible y sin interceptar clicks. */}
-      <div ref={constraintsRef} className="pointer-events-none fixed inset-0 z-0" />
-      <motion.a
-        ref={fabRef}
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        draggable={false}
-        onClick={(e) => {
-          if (draggedRef.current) {
-            e.preventDefault()
-            return
-          }
-          trackEvent(null, 'consulta', detectSource())
-        }}
-        onContextMenu={(e) => e.preventDefault()}
-        aria-label="Contactar por WhatsApp — mantené presionado para moverlo"
-        drag
-        dragListener={false}
-        dragControls={dragControls}
-        dragMomentum={false}
-        dragElastic={0.05}
-        dragConstraints={constraintsRef}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
-        onDrag={(_e, info) => {
-          if (Math.abs(info.offset.x) > DRAG_THRESHOLD || Math.abs(info.offset.y) > DRAG_THRESHOLD) {
-            draggedRef.current = true
-          }
-        }}
-        onDragEnd={(_e, info) => {
-          const next = { x: pos.x + info.offset.x, y: pos.y + info.offset.y }
-          setPos(next)
-          savePosition(next)
-          cancelPress()
-          setTimeout(() => {
-            draggedRef.current = false
-          }, 0)
-        }}
-        initial={{ scale: 0, opacity: 0, x: pos.x, y: pos.y }}
-        animate={{ scale: 1, opacity: 1, x: pos.x, y: pos.y }}
-        transition={{ delay: 0.6, type: 'spring', stiffness: 260, damping: 18 }}
-        whileHover={{ scale: 1.1, rotate: -6 }}
-        whileTap={{ scale: 0.95 }}
-        className="fixed bottom-24 right-5 z-40 grid h-14 w-14 cursor-grab select-none place-items-center rounded-full bg-whatsapp text-white [-webkit-touch-callout:none] active:cursor-grabbing md:bottom-8 md:right-8"
-        style={{ boxShadow: '0 14px 32px -8px rgba(37,211,102,0.6)', touchAction: 'manipulation' }}
-      >
-        <WhatsAppIcon size={26} />
-      </motion.a>
-    </>
+    <motion.a
+      ref={fabRef}
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      draggable={false}
+      onClick={(e) => {
+        if (draggedRef.current) {
+          e.preventDefault()
+          return
+        }
+        trackEvent(null, 'consulta', detectSource())
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      aria-label="Contactar por WhatsApp — mantené presionado para moverlo"
+      drag
+      dragListener={false}
+      dragControls={dragControls}
+      dragMomentum={false}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      onDrag={(_e, info) => {
+        if (
+          Math.abs(info.offset.x) > DRAG_THRESHOLD ||
+          Math.abs(info.offset.y) > DRAG_THRESHOLD
+        ) {
+          draggedRef.current = true
+        }
+      }}
+      onDragEnd={(_e, info) => {
+        // Si lo soltaron fuera de la pantalla, vuelve hacia adentro.
+        const { dx, dy } = fabRef.current
+          ? correccionDentroDePantalla(fabRef.current.getBoundingClientRect())
+          : { dx: 0, dy: 0 }
+        const next = { x: pos.x + info.offset.x + dx, y: pos.y + info.offset.y + dy }
+        setPos(next)
+        savePosition(next)
+        cancelPress()
+        setTimeout(() => {
+          draggedRef.current = false
+        }, 0)
+      }}
+      initial={{ scale: 0, opacity: 0, x: pos.x, y: pos.y }}
+      animate={{ scale: 1, opacity: 1, x: pos.x, y: pos.y }}
+      transition={{
+        // La entrada (escala/opacidad) espera 0.6 s; el reacomodo de
+        // posición tras soltarlo o rotar la pantalla es inmediato.
+        default: { delay: 0.6, type: 'spring', stiffness: 260, damping: 18 },
+        x: { type: 'spring', stiffness: 400, damping: 35 },
+        y: { type: 'spring', stiffness: 400, damping: 35 },
+      }}
+      whileHover={{ scale: 1.1, rotate: -6 }}
+      whileTap={{ scale: 0.95 }}
+      className="bg-whatsapp fixed right-5 bottom-24 z-40 grid h-14 w-14 cursor-grab place-items-center rounded-full text-white select-none [-webkit-touch-callout:none] active:cursor-grabbing md:right-8 md:bottom-8"
+      style={{
+        boxShadow: '0 14px 32px -8px rgba(37,211,102,0.6)',
+        touchAction: 'manipulation',
+      }}
+    >
+      <WhatsAppIcon size={26} />
+    </motion.a>
   )
 }
