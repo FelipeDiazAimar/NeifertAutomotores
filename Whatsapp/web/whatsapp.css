@@ -694,7 +694,8 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
   .emoji-panel { width: 94vw; max-height: 45vh; }
   .mencion-panel { max-height: 40vh; }
   /* iPhone hace zoom solo al tocar un campo con letra de menos de 16 px y la pantalla queda corrida. */
-  input, textarea, select { font-size: 16px; }
+  /* Con más peso que ".composer textarea { font: inherit }": si queda en 14 px, el iPhone hace zoom. */
+  input, textarea, select, .composer textarea, .search input { font-size: 16px; }
   /* Sin el recuadro gris que pinta el celular al tocar, y sin que agrande la letra al girarlo. */
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   * { -webkit-tap-highlight-color: transparent; }
@@ -772,7 +773,7 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 .tel-barra[hidden] { display: none; }
 .tel-mas { width: clamp(36px, 10vw, 42px); height: clamp(36px, 10vw, 42px); border-radius: 999px; display: grid; place-items: center; font-size: clamp(11px, 3.2vw, 13px); letter-spacing: 1px; color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .tel-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; min-width: 52vw; padding: 6px 0; border-radius: 14px; background: var(--solid); border: 1px solid var(--line); box-shadow: 0 18px 40px -16px var(--shadow); }
-.tel-menu[hidden] { display: none; }
+.tel-menu[hidden], .tel-menu button[hidden] { display: none; }
 .tel-menu button { display: block; width: 100%; padding: 3vw 4.5vw; text-align: left; font-size: clamp(15px, 4.2vw, 17px); color: var(--ink); }
 .modo-tel .list-head { padding-top: calc(2vw + env(safe-area-inset-top)); }
 /* Android: "⋮" arriba a la derecha, en la fila del título "WhatsApp", como la app de Android. */

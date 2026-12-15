@@ -798,6 +798,7 @@ async function abrirChat(id) {
   cerrarMenu()
   detenerAudios()
   $('#viewInbox').classList.add('open')
+  marcarEnHistorial({ nfChat: true })
   $('#convEmpty').hidden = true
   for (const s of ['#convHead', '#messages', '#composer']) $(s).hidden = false
   actualizarBajar()
@@ -1613,7 +1614,12 @@ window.addEventListener('message', async (e) => {
     const activo = !!e.data.activo
     document.documentElement.classList.toggle('modo-tel', activo)
     $('.tel-barra').hidden = !activo
+    $('#telInstalar').hidden = !!e.data.instalada
     if (activo && state.conn.conexion === 'conectado') setView('inbox')
+  } else if (tipo === 'nf-wa:instalar-ayuda' && (await delCrm(e))) {
+    toast(SISTEMA === 'ios'
+      ? 'Para dejarlo en el inicio: tocá Compartir (el cuadrado con la flecha) y elegí "Agregar a inicio".'
+      : 'Para dejarlo en el inicio: abrí el menú ⋮ del navegador y elegí "Agregar a la pantalla principal".', 9000)
   } else if (tipo === 'nf-wa:vista' && (await delCrm(e))) {
     if (e.data.vista === 'inbox' || e.data.vista === 'connect') setView(e.data.vista)
   } else if (tipo === 'nf-wa:chat' && (await delCrm(e))) {
@@ -3650,6 +3656,29 @@ function servidorCaido() {
 }
 
 /** Sale del chat abierto y vuelve a la pantalla de bienvenida, como Esc en WhatsApp Web. */
+/*
+ * Atrás del celular (gesto de iPhone o botón de Android): con un chat o los archivados abiertos,
+ * vuelve a la lista de chats en vez de salir del WhatsApp. Cada pantalla deja una entrada en el
+ * historial y "atrás" la saca. Solo en pantallas de celular: en la PC queda como siempre.
+ */
+const esPantallaCelular = () => window.matchMedia('(max-width: 720px)').matches
+function marcarEnHistorial(marca) {
+  if (!esPantallaCelular()) return
+  const actual = history.state || {}
+  const nuevo = { ...actual, ...marca }
+  // Ya estaba (abrió otro chat desde un chat): se reemplaza, así "atrás" va directo a la lista.
+  if (Object.keys(marca).every((k) => actual[k])) history.replaceState(nuevo, '')
+  else history.pushState(nuevo, '')
+}
+window.addEventListener('popstate', (e) => {
+  if (state.activo && !e.state?.nfChat) cerrarChat()
+  if (state.verArchivados && !e.state?.nfArch && !e.state?.nfChat) {
+    state.verArchivados = false
+    renderList()
+    $('#chatList').scrollTop = 0
+  }
+})
+
 function cerrarChat() {
   if (!state.activo) return
   if (!$('#msgInput')?.value.trim()) guardarBorrador(state.activo, '')
@@ -4342,10 +4371,12 @@ document.addEventListener('click', async (e) => {
       break
     case 'ver-archivados':
       state.verArchivados = true
+      marcarEnHistorial({ nfArch: true })
       renderList()
       $('#chatList').scrollTop = 0
       break
     case 'salir-archivados':
+      if (history.state?.nfArch && !history.state?.nfChat) return history.back() // lo cierra popstate
       state.verArchivados = false
       renderList()
       $('#chatList').scrollTop = 0
@@ -4360,6 +4391,7 @@ document.addEventListener('click', async (e) => {
     case 'volver':
       // En el celular "Volver" cierra el chat de verdad: si no, seguía contando como abierto
       // (marcaba leído lo que llegaba y les decía a los demás que había alguien mirando).
+      if (history.state?.nfChat) return history.back() // lo cierra popstate, y no queda un "atrás" de más
       cerrarChat()
       break
     case 'salir-sesion':
@@ -4573,6 +4605,7 @@ $('#telMas').addEventListener('click', (e) => {
 })
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-act="salir-modo-tel"]')) avisarAlCrm({ tipo: 'nf-wa:salir-modo-tel' })
+  if (e.target.closest('[data-act="instalar-app"]')) avisarAlCrm({ tipo: 'nf-wa:instalar' })
   if (!$('#telMenu').hidden) {
     $('#telMenu').hidden = true
     $('#telMas').setAttribute('aria-expanded', 'false')

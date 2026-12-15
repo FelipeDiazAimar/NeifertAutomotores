@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>WhatsApp Neifert</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23be1e2d'/><text x='50' y='70' font-size='60' text-anchor='middle' fill='white' font-family='Arial' font-weight='700'>N</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -113,6 +113,7 @@
         <div class="tel-barra" hidden>
           <button type="button" class="tel-mas" id="telMas" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones">•••</button>
           <div class="tel-menu" id="telMenu" role="menu" hidden>
+            <button type="button" role="menuitem" data-act="instalar-app" id="telInstalar">Agregar a la pantalla de inicio</button>
             <button type="button" role="menuitem" data-act="salir-modo-tel">Volver al CRM</button>
           </div>
         </div>

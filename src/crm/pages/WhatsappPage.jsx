@@ -5,7 +5,7 @@ import { cn } from '@/lib/cn'
 import { tokenActual } from '@/crm/services/usuarios.service'
 import { useCrmPerfil } from '@/crm/hooks/useCrmPerfil'
 import { useUiStore } from '@/store/useUiStore'
-import { useSoloWhatsapp } from '@/crm/lib/appInstalada'
+import { APP_INSTALADA, instalarApp, useSoloWhatsapp } from '@/crm/lib/appInstalada'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 
 // Dirección del servidor de WhatsApp.
@@ -395,8 +395,23 @@ export default function WhatsappPage() {
 
   // Modo teléfono: el panel muestra su botón "•••" (con "Volver al CRM") y va directo a los chats.
   useEffect(() => {
-    if (listo) enviar({ tipo: 'nf-wa:modo-tel', activo: soloWhatsapp })
+    if (listo) enviar({ tipo: 'nf-wa:modo-tel', activo: soloWhatsapp, instalada: APP_INSTALADA })
   }, [listo, soloWhatsapp, enviar])
+
+  // iPhone: con el teclado abierto Safari no achica la página (100dvh sigue igual) y deja un
+  // hueco entre la caja de texto y el teclado. Se usa el alto que de verdad se ve.
+  const [altoVisible, setAltoVisible] = useState(null)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!soloWhatsapp || !vv) return
+    const medir = () => {
+      setAltoVisible(Math.round(vv.height))
+      window.scrollTo(0, 0)
+    }
+    medir()
+    vv.addEventListener('resize', medir)
+    return () => vv.removeEventListener('resize', medir)
+  }, [soloWhatsapp])
 
   // Desde un botón de WhatsApp del CRM (/crm/whatsapp?tel=…&texto=…): cuando el panel está
   // listo, le pide abrir ese chat con el mensaje escrito (sin enviarlo). Se hace una sola vez.
@@ -426,6 +441,9 @@ export default function WhatsappPage() {
         setListo(true)
         if (tipo === 'nf-wa:listo') setError('')
         else setEstado(null)
+      } else if (tipo === 'nf-wa:instalar') {
+        // Android: ventana del sistema. iPhone: no se puede desde la página, el panel muestra los pasos.
+        if (!(await instalarApp())) enviar({ tipo: 'nf-wa:instalar-ayuda' })
       } else if (tipo === 'nf-wa:salir-modo-tel') {
         setModoTelefono(false)
       } else if (tipo === 'nf-wa:estado') {
@@ -456,6 +474,7 @@ export default function WhatsappPage() {
     // Más ancho y alto que el resto de las páginas: el chat necesita todo el espacio.
     // En la app instalada (PWA) ocupa toda la pantalla, respetando el notch y la barra de gestos.
     <div
+      style={soloWhatsapp && altoVisible ? { height: altoVisible } : undefined}
       className={cn(
         'flex flex-col gap-3',
         soloWhatsapp
