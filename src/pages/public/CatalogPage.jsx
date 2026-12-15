@@ -10,6 +10,7 @@ import VehicleGrid from '@/components/catalog/VehicleGrid'
 import Spinner from '@/components/common/Spinner'
 import Button from '@/components/common/Button'
 import { shareOrCopy } from '@/lib/share'
+import { cn } from '@/lib/cn'
 import { trackShareClick } from '@/lib/vehicleClicks'
 import { trackEvent } from '@/services/events.service'
 import { detectSource } from '@/lib/provenance'
@@ -41,6 +42,19 @@ const VARIANT_COPY = {
     shareText: 'Mirá el catálogo 0 km de Neifert Automotores.',
     countLabel: 'unidades 0 km',
     emptyText: 'Todavía no hay unidades 0 km con esos filtros.',
+  },
+  entregas: {
+    condition: 'entregas',
+    basePath: '/entregas',
+    badge: 'Entregas',
+    badgeSoloMovil: true,
+    eyebrow: '— Clientes que ya estrenaron',
+    titleA: 'Cada entrega,',
+    titleB: 'una historia.',
+    shareTitle: 'Entregas — Neifert Automotores',
+    shareText: 'Mirá las entregas de Neifert Automotores.',
+    countLabel: 'entregas',
+    emptyText: 'No encontramos entregas con esos filtros.',
   },
 }
 
@@ -84,7 +98,7 @@ export default function CatalogPage({ variant = 'usados' }) {
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-10 md:px-8">
-      <div className="mb-4 flex justify-center">
+      <div className={cn('mb-4 flex justify-center', copy.badgeSoloMovil && 'md:hidden')}>
         <span className="rounded-full bg-neifert px-4 py-1 text-xs font-semibold text-white shadow-glow-red">
           {copy.badge}
         </span>

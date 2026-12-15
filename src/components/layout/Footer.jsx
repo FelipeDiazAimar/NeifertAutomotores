@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { MapPin, Clock } from 'lucide-react'
+import { MapPin, Clock, ShieldCheck } from 'lucide-react'
 import Logo from '@/components/common/Logo'
 import { InstagramIcon, FacebookIcon, WhatsAppIcon, XIcon } from '@/components/common/SocialIcons'
 import { useSiteStore } from '@/store/useSiteStore'
@@ -136,9 +136,10 @@ export default function Footer() {
           <p className="text-xs text-ink-3">{footer.copyright}</p>
           <Link
             to="/crm/login"
-            className="text-xs text-ink-3 transition-colors hover:text-neifert"
+            className="inline-flex items-center gap-1.5 text-xs text-ink-3 transition-colors hover:text-neifert"
           >
-            Acceso admin
+            <ShieldCheck size={14} aria-hidden="true" />
+            Acceso interno
           </Link>
         </div>
       </div>

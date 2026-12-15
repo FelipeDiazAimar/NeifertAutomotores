@@ -78,6 +78,22 @@ describe('vehiculosPublico.service', () => {
     expect(usados.eq).not.toHaveBeenCalledWith('es_0km', true)
   })
 
+  it('usados y 0 km excluyen los vendidos; entregas muestra solo vendidos (usados y 0 km)', async () => {
+    for (const condition of ['usados', 'cero']) {
+      const c = chain({ data: [], error: null })
+      selectMock.mockReturnValue(c)
+      await listarPublicos({ condition })
+      expect(c.in).toHaveBeenCalledWith('estado', ['disponible', 'reservado'])
+    }
+
+    const entregas = chain({ data: [], error: null })
+    selectMock.mockReturnValue(entregas)
+    await listarPublicos({ condition: 'entregas' })
+    expect(entregas.in).toHaveBeenCalledWith('estado', ['vendido'])
+    expect(entregas.eq).not.toHaveBeenCalledWith('es_0km', true)
+    expect(entregas.or).not.toHaveBeenCalledWith('es_0km.is.false,es_0km.is.null')
+  })
+
   it('un vehículo en ARS muestra su precio en ARS, pero se compara internamente en USD', async () => {
     const fila = {
       id: 'v1', marca: 'Fiat', modelo: 'Cronos', moneda: 'ARS', precio_contado: 21000000,

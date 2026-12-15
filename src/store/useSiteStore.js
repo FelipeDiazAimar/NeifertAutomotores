@@ -153,8 +153,10 @@ const DEFAULT_CONTENT = {
           { label: 'Historias', href: '/' },
           { label: 'Catálogo Usados', href: '/catalogo' },
           { label: 'Catálogo 0km', href: '/catalogo-0km' },
+          { label: 'Entregas', href: '/entregas' },
           { label: 'Instagram', href: '/instagram' },
           { label: 'Coordinar cita', href: '/cita' },
+          { label: 'Sobre Nosotros', href: '/sobre-nosotros' },
         ],
       },
       {

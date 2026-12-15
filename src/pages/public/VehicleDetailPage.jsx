@@ -54,9 +54,10 @@ function SpecCard({ icon: Icon, label, value }) {
 export default function VehicleDetailPage({ variant = 'usados' }) {
   const { id } = useParams()
   const { data: v, isLoading } = useVehicle(id)
-  // Base de la sección de origen: /catalogo (usados) o /catalogo-0km.
-  const basePath = variant === 'cero' ? '/catalogo-0km' : '/catalogo'
-  const condition = variant === 'cero' ? 'cero' : 'usados'
+  // Base de la sección de origen: /catalogo (usados), /catalogo-0km o /entregas.
+  const basePath =
+    variant === 'cero' ? '/catalogo-0km' : variant === 'entregas' ? '/entregas' : '/catalogo'
+  const condition = variant === 'cero' || variant === 'entregas' ? variant : 'usados'
   const phone = useSiteStore((s) => s.socials.whatsappPhone)
   const sourceRef = useRef('Directo')
   const isLarge = useIsLarge()

@@ -38,6 +38,15 @@ async function cotizacionConFallback() {
 // "baja" nunca se publica: es stock dado de baja (devuelto, error, etc.).
 const ESTADOS_PUBLICOS = ['disponible', 'reservado', 'vendido']
 
+/** Estados que muestra cada sección del sitio. Los vendidos ya no aparecen en
+ *  Usados ni en 0 km: tienen su propio catálogo, "Entregas" (usados y 0 km
+ *  juntos). 'todos' (búsqueda IA, etc.) sigue viendo los tres estados. */
+function estadosPorCondicion(condition) {
+  if (condition === 'entregas') return ['vendido']
+  if (condition === 'usados' || condition === 'cero') return ['disponible', 'reservado']
+  return ESTADOS_PUBLICOS
+}
+
 /** Traduce una fila de crm.vehiculos (+ sus fotos) al shape en inglés que ya
  *  usa la UI pública (mismo que devolvía vehicles.service.js). `usdRate`
  *  (ARS por USD) se usa solo para calcular `price_usd` — un equivalente en
@@ -83,9 +92,10 @@ function mapear(v, usdRate = null) {
   }
 }
 
-/** condition: 'todos' | 'usados' | 'cero'.
+/** condition: 'todos' | 'usados' | 'cero' | 'entregas'.
  *  'cero' → solo es_0km=true. 'usados' → es_0km=false o NULL (filas
- *  anteriores a la migración 2026-09-30). 'todos' → sin filtro. */
+ *  anteriores a la migración 2026-09-30). 'todos'/'entregas' → sin filtro
+ *  de 0 km (el estado lo resuelve estadosPorCondicion). */
 function aplicarFiltros(query, { search, filters, condition = 'todos' }) {
   if (condition === 'cero') {
     query = query.eq('es_0km', true)
@@ -125,13 +135,13 @@ export async function listarPublicos({
   let query = db()
     .from('vehiculos')
     .select(COLUMNAS_PUBLICAS)
-    .in('estado', ESTADOS_PUBLICOS)
+    .in('estado', estadosPorCondicion(condition))
     .eq('publicado', true)
   if (category !== 'todos') query = query.eq('categoria', category)
   query = aplicarFiltros(query, { search, filters, condition })
   if (sort === 'relevance') {
     // Ranking manual del CRM (1 = primero); los que no tienen relevancia van
-    // después, del año más nuevo al más viejo. Los vendidos conservan su lugar.
+    // después, del año más nuevo al más viejo.
     query = query
       .order('orden_relevancia', { ascending: true, nullsFirst: false })
       .order('anio', { ascending: false, nullsFirst: false })
