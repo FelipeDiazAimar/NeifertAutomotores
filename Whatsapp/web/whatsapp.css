@@ -775,10 +775,15 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 .tel-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; min-width: 52vw; padding: 6px 0; border-radius: 14px; background: var(--solid); border: 1px solid var(--line); box-shadow: 0 18px 40px -16px var(--shadow); }
 .tel-menu[hidden], .tel-menu button[hidden] { display: none; }
 .tel-menu button { display: block; width: 100%; padding: 3vw 4.5vw; text-align: left; font-size: clamp(15px, 4.2vw, 17px); color: var(--ink); }
-.modo-tel .list-head { padding-top: calc(2vw + env(safe-area-inset-top)); }
+/* Sin env(safe-area-inset-top) acá: el iPhone se lo da también al panel (adentro del CRM) y el
+   CRM ya deja ese espacio; sumado quedaba un hueco grande arriba. */
+.modo-tel .list-head { padding-top: 2vw; }
+/* El aviso (modo lectura, desconectado) arriba de todo y compacto; la lista sigue debajo. */
+.modo-tel .banner { margin: 2vw 3vw 0; padding: 2.4vw 3.4vw; border-radius: 12px; font-size: clamp(12.5px, 3.5vw, 14px); line-height: 1.35; }
+.modo-tel .shell { gap: 0; }
 /* Android: "⋮" arriba a la derecha, en la fila del título "WhatsApp", como la app de Android. */
 .modo-tel .list-head { position: relative; }
-.android .tel-barra { position: absolute; top: calc(1vw + env(safe-area-inset-top)); right: 3vw; }
+.android .tel-barra { position: absolute; top: 1vw; right: 3vw; }
 .android .tel-mas { background: none; font-size: 0; }
 .android .tel-mas::before { content: "⋮"; font-size: clamp(22px, 6.4vw, 26px); line-height: 1; }
 .android .tel-menu { left: auto; right: 0; }
