@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn'
 import { tokenActual } from '@/crm/services/usuarios.service'
 import { useCrmPerfil } from '@/crm/hooks/useCrmPerfil'
 import { useUiStore } from '@/store/useUiStore'
+import { APP_INSTALADA } from '@/crm/lib/appInstalada'
 
 // Dirección del servidor de WhatsApp.
 const PANEL_URL = (import.meta.env.VITE_WHATSAPP_PANEL_URL || '').replace(/\/+$/, '')
@@ -442,7 +443,15 @@ export default function WhatsappPage() {
 
   return (
     // Más ancho y alto que el resto de las páginas: el chat necesita todo el espacio.
-    <div className="-mx-1 -mb-6 flex h-[calc(100dvh-5.75rem)] flex-col gap-3 md:-mx-3 md:mt-0.5 md:h-[calc(100dvh-2.125rem)]">
+    // En la app instalada (PWA) ocupa toda la pantalla, respetando el notch y la barra de gestos.
+    <div
+      className={cn(
+        'flex flex-col gap-3',
+        APP_INSTALADA
+          ? 'h-[100dvh] px-2 pb-[env(safe-area-inset-bottom)] pt-[max(env(safe-area-inset-top),0.5rem)]'
+          : '-mx-1 -mb-6 h-[calc(100dvh-5.75rem)] md:-mx-3 md:mt-0.5 md:h-[calc(100dvh-2.125rem)]',
+      )}
+    >
       {/* 40 px de alto y a 26 px del borde: queda centrado con el logo de Neifert de la barra lateral. */}
       <header className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="flex items-center gap-2 font-display text-xl font-bold text-ink">

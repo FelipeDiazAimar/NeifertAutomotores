@@ -1,0 +1,32 @@
+{
+  "name": "WhatsApp Neifert",
+  "short_name": "WA Neifert",
+  "description": "WhatsApp de la concesionaria (CRM Neifert)",
+  "id": "/crm/whatsapp",
+  "start_url": "/crm/whatsapp",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0A0A0C",
+  "theme_color": "#0A0A0C",
+  "icons": [
+    {
+      "src": "/wa-icono.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/wa-icono-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/wa-icono-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

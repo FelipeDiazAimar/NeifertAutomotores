@@ -675,3 +675,22 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 .sofia-dias > i { flex: 1; min-width: 3px; border-radius: 2px 2px 0 0; background: var(--wa); opacity: 0.75; }
 .sofia-dias > i.cero { background: var(--line); opacity: 1; }
 .sofia-falla { margin-top: 12px; padding: 8px 10px; border-radius: 10px; background: var(--amber-soft); border: 1px solid var(--amber-line); font-size: 12px; color: var(--ink-2); }
+
+/* ---------- Celular (y la app instalada): medidas relativas a la pantalla, no en píxeles fijos ----------
+   Cada teléfono tiene otro ancho: fotos, audios y tarjetas se miden en % del ancho (vw) para que
+   ocupen lo mismo en todos. El texto sigue en px: el navegador ya lo escala según la densidad. */
+@media (max-width: 720px) {
+  .shell { padding-inline: 2vw; padding-block: 1vh; gap: 1vh; }
+  .media-img, .media-video, .photo, .doc, .unit, .media-missing,
+  .msg.con-media .media-img, .msg.con-media .media-video,
+  .msg.solo-media .media-img, .msg.solo-media .media-video { width: 72vw; }
+  .media-img img { max-height: 50vh; }
+  .voice { width: 70vw; }
+  .sticker { width: 36vw; height: 36vw; }
+  .qr { width: 70vw; max-width: 320px; }
+  .info-top .avatar { width: 28vw; height: 28vw; }
+  .contactos-msg, .producto-msg { min-width: 55vw; }
+  .menu-chat .menu-titulo { max-width: 65vw; }
+  .emoji-panel { width: 94vw; max-height: 45vh; }
+  .mencion-panel { max-height: 40vh; }
+}
