@@ -456,13 +456,17 @@ export default function WhatsappPage() {
       <header className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="flex items-center gap-2 font-display text-xl font-bold text-ink">
           <WhatsappIcono className="h-6 w-6" />
-          WhatsApp
+          <span className="max-sm:sr-only">WhatsApp</span>
         </h1>
-        <ControlLectura lectura={lectura} onCambio={tomarAjuste} />
+        {/* Ajustes de administración: en el celular no entran y no hacen falta para chatear. */}
+        <div className="max-md:hidden">
+          <ControlLectura lectura={lectura} onCambio={tomarAjuste} />
+        </div>
 
         {enPanel && (
           // Las mismas pestañas con el servidor encendido o apagado (con chats visibles u ocultos).
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          // En el celular todo en una sola fila (solo íconos) para dejarle el espacio al chat.
+          <div className="ml-auto flex items-center gap-2 sm:flex-wrap">
             <div role="tablist" aria-label="Secciones del WhatsApp" className="glass flex rounded-full p-1">
               {VISTAS.map((v) => {
                 const elegida = estado.vista === v.id
@@ -477,7 +481,7 @@ export default function WhatsappPage() {
                     title={sinLinea ? 'Vinculá la línea para ver los chats' : undefined}
                     onClick={() => enviar({ tipo: 'nf-wa:vista', vista: v.id })}
                     className={cn(
-                      'rounded-full px-4 py-1.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                      'rounded-full px-3 py-1.5 text-sm font-semibold sm:px-4 transition-colors disabled:cursor-not-allowed disabled:opacity-40',
                       elegida ? 'bg-ink text-surface-solid' : 'text-ink-2 hover:text-ink',
                     )}
                   >
@@ -487,7 +491,11 @@ export default function WhatsappPage() {
               })}
             </div>
 
-            {!enLectura && estado.puedeHistorial && <ControlHistorial enviar={enviar} />}
+            {!enLectura && estado.puedeHistorial && (
+              <div className="max-md:hidden">
+                <ControlHistorial enviar={enviar} />
+              </div>
+            )}
 
             <button
               type="button"
@@ -499,9 +507,9 @@ export default function WhatsappPage() {
                 className={cn('h-2 w-2 rounded-full', lecturaCerrada ? 'bg-neifert' : enLectura ? 'bg-amber-500' : (PUNTO[estado.clase] ?? PUNTO.info))}
                 aria-hidden="true"
               />
-              <span>{lecturaCerrada ? 'Servidor apagado · chats ocultos' : enLectura ? 'Solo lectura · servidor apagado' : estado.texto}</span>
+              <span className="max-sm:sr-only">{lecturaCerrada ? 'Servidor apagado · chats ocultos' : enLectura ? 'Solo lectura · servidor apagado' : estado.texto}</span>
               {!lecturaCerrada && !enLectura && estado.telefono && (
-                <span className="font-normal tabular-nums text-ink-2">{telefonoLegible(estado.telefono)}</span>
+                <span className="font-normal tabular-nums text-ink-2 max-sm:hidden">{telefonoLegible(estado.telefono)}</span>
               )}
             </button>
 
@@ -513,7 +521,7 @@ export default function WhatsappPage() {
                 title="Probar ahora si la PC servidor ya está encendida"
               >
                 <RefreshCw size={16} />
-                Reintentar
+                <span className="max-sm:sr-only">Reintentar</span>
               </button>
             ) : (
               estado.puedeActualizar && (
@@ -525,7 +533,7 @@ export default function WhatsappPage() {
                   className="glass flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-semibold text-ink transition-colors hover:text-[#1a9e52] disabled:cursor-not-allowed disabled:opacity-40 dark:hover:text-whatsapp"
                 >
                   <RefreshCw size={16} className={estado.actualizando ? 'animate-spin' : ''} />
-                  {estado.actualizando ? 'Recargando…' : 'Recargar'}
+                  <span className="max-sm:sr-only">{estado.actualizando ? 'Recargando…' : 'Recargar'}</span>
                 </button>
               )
             )}

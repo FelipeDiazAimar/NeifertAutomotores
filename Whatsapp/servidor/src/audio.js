@@ -216,6 +216,34 @@ export async function aNotaDeVoz(entrada) {
 }
 
 /**
+ * Audio en MP3, para el navegador que no reproduce ogg/opus (Safari de iPhone con iOS viejo).
+ * Las notas de voz de WhatsApp son ogg/opus; el MP3 lo reproducen todos.
+ */
+export async function aMp3(entrada) {
+  try {
+    return await ffmpeg(['-i', 'pipe:0', '-vn', '-map_metadata', '-1', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '64k', '-f', 'mp3', 'pipe:1'], entrada)
+  } catch (err) {
+    throw new Error(`No se pudo convertir el audio a MP3: ${err.message}`, { cause: err })
+  }
+}
+
+/**
+ * Manda un archivo armado en memoria respetando "Range": Safari pide los audios por partes
+ * y, si el servidor no las da, no los reproduce.
+ */
+export function enviarConRango(req, res, buffer, mime) {
+  const total = buffer.length
+  res.set({ 'Accept-Ranges': 'bytes', 'Content-Type': mime, 'Cache-Control': 'private, max-age=86400' })
+  const rango = /^bytes=(\d*)-(\d*)$/.exec(req.get('range') || '')
+  if (!rango || (!rango[1] && !rango[2])) return res.send(buffer)
+  // "bytes=-500" son los últimos 500; "bytes=100-" va hasta el final.
+  const inicio = rango[1] ? Number(rango[1]) : Math.max(0, total - Number(rango[2]))
+  const fin = rango[1] && rango[2] ? Math.min(Number(rango[2]), total - 1) : total - 1
+  if (inicio >= total || inicio > fin) return res.status(416).set('Content-Range', `bytes */${total}`).end()
+  res.status(206).set('Content-Range', `bytes ${inicio}-${fin}/${total}`).send(buffer.subarray(inicio, fin + 1))
+}
+
+/**
  * Forma de onda real de un audio, como la que dibuja WhatsApp: 64 valores de 0 a 100
  * (el pico de cada tramo, normalizado al más alto).
  */

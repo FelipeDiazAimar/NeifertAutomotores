@@ -38,6 +38,7 @@ import { esDeSofia, sofiaVisto } from './src/sofia.js'
 import { vistaSofia } from './src/sofiaEstado.js'
 import { claveFoto, recuperarFoto } from './src/fotos.js'
 import { DONDE, leer as leerGuardado, servir } from './src/archivos.js'
+import { aMp3, enviarConRango } from './src/audio.js'
 import { exportarConArchivos, nombreArchivo, textoDeChat, zipEnVivo } from './src/exportar.js'
 import { importarRespaldo } from './src/importar.js'
 import { cerrarLecturaAlApagar, guardarEstadoNube, reabrirLecturaAlEncender, registrarCrm, soltarServidor, tomarServidor } from './src/nube.js'
@@ -483,6 +484,8 @@ app.get('/api/chats/:id/media/:msgId/miniatura', ruta(async (req, res) => {
 // Sirve solo archivos ya descargados; nunca dispara una descarga (evita reintentos en loop desde la pantalla).
 app.get('/api/chats/:id/media/:msgId', ruta(async (req, res) => {
   const { clave, mime, nombre } = wa.obtenerMedia(chatId(req), req.params.msgId)
+  // El panel pide ?formato=mp3 si el navegador no reproduce ogg (iPhone con iOS viejo).
+  if (req.query.formato === 'mp3' && /^audio\//.test(mime || '')) return enviarConRango(req, res, await audioMp3(clave), 'audio/mpeg')
   try {
     await servir(req, res, clave, { mime, nombre, descargar: !!req.query.descargar })
   } catch (err) {
@@ -491,6 +494,18 @@ app.get('/api/chats/:id/media/:msgId', ruta(async (req, res) => {
     throw err
   }
 }))
+// Audios ya pasados a MP3: Safari pide el mismo audio varias veces (por partes) y no se
+// convierte cada vez. shortcut: los últimos 30 en memoria; si pesa, pasar a disco o R2.
+const mp3Hechos = new Map()
+async function audioMp3(clave) {
+  if (mp3Hechos.has(clave)) return mp3Hechos.get(clave)
+  const original = await leerGuardado(clave)
+  if (!original) throw Object.assign(new Error('El archivo no está'), { status: 404 })
+  const mp3 = await aMp3(original)
+  mp3Hechos.set(clave, mp3)
+  if (mp3Hechos.size > 30) mp3Hechos.delete(mp3Hechos.keys().next().value)
+  return mp3
+}
 app.post('/api/chats/:id/descargar-todo', ruta((req) => wa.descargarTodo(chatId(req), { reintentar: !!req.body?.reintentar })))
 app.post('/api/chats/:id/media/:msgId/descargar', ruta((req) => wa.descargarAhora(chatId(req), req.params.msgId)))
 // El panel avisa que un audio no se pudo escuchar (fuera de /api/chats/:id: lo avisa también quien solo mira el chat).

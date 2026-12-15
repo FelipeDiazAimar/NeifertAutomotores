@@ -16,6 +16,17 @@ function applyTheme(theme) {
   root.style.colorScheme = theme
 }
 
+// Sin una elección guardada (botón de tema) se sigue al dispositivo, también cuando cambia solo
+// (modo oscuro automático de noche en el celular). El WhatsApp lo recibe del CRM (nf-wa:tema).
+if (typeof window !== 'undefined') {
+  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', (e) => {
+    if (localStorage.getItem(STORAGE_KEY)) return
+    const theme = e.matches ? 'dark' : 'light'
+    applyTheme(theme)
+    useUiStore.setState({ theme })
+  })
+}
+
 export const useUiStore = create((set, get) => ({
   theme: getInitialTheme(),
   mobileNavOpen: false,

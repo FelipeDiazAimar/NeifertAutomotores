@@ -7,6 +7,9 @@
  * servidor (la ruta normal) esto no cambia nada.
  */
 const NUBE = location.pathname.startsWith('/wa-lectura/')
+// Celular: estilo de la app de WhatsApp de cada sistema (ver whatsapp.css, .ios / .android).
+const SISTEMA = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : ''
+if (SISTEMA) document.documentElement.classList.add(SISTEMA)
 const rutaApi = (ruta) => (NUBE && ruta.startsWith('/api/') ? `/wa-lectura${ruta}` : ruta)
 if (NUBE) {
   const fetchOriginal = window.fetch.bind(window)
@@ -2710,13 +2713,18 @@ function vozHtml(m) {
   </div>`
 }
 
+// iPhone con iOS viejo no reproduce las notas de voz de WhatsApp (ogg/opus): se piden en MP3,
+// que el servidor convierte. Sin servidor (solo lectura) no hay quien convierta.
+// Solo en celular (Android/iPhone): en la PC los audios siguen como siempre.
+const SIN_OGG = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && !new Audio().canPlayType('audio/ogg; codecs=opus')
+
 function audioDe(id) {
   const previo = audios.get(id)
   // Un audio que no cargó (el servidor se estaba reiniciando, se cortó el túnel) queda con
   // error para siempre: el navegador no lo vuelve a pedir aunque el servidor ya esté. Se
   // arma uno nuevo, desde donde iba.
   if (previo && !previo.error) return previo
-  const a = new Audio(urlMedia(state.mensajes.get(id)))
+  const a = new Audio(urlMedia(state.mensajes.get(id)) + (SIN_OGG && !NUBE ? '&formato=mp3' : ''))
   a.preload = 'metadata'
   a.playbackRate = state.velocidades.get(id) || 1
   if (previo?.currentTime) a.currentTime = previo.currentTime
