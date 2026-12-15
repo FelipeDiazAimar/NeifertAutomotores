@@ -450,6 +450,12 @@ async function iniciarConexion() {
   s.ws.on('CB:receipt', (nodo) => {
     if (nodo?.attrs?.type === 'server-error') pidieronResubir(nodo).catch(() => {})
   })
+  // WhatsApp manda los estados de los contactos como <status>. Sin confirmarlos, frena los
+  // mensajes entrantes y a los ~50 min corta con "Stream Errored (ack)" (Baileys #2858).
+  // shortcut: Baileys 7.0.0-rc14 no lo maneja; al pasar a 7.2.x (que trae CB:status propio) borrar esto.
+  s.ws.on('CB:status', (nodo) => {
+    s.sendMessageAck(nodo).catch(() => {})
+  })
   s.ev.on('messages.reaction', seguro('reacciones', async (reacciones) => {
     for (const r of reacciones) await procesarReaccion(r)
   }))
@@ -577,6 +583,12 @@ async function alActualizarConexion(s, { connection, lastDisconnect, qr }) {
       // Versión del protocolo vieja: se consulta la vigente y se reintenta enseguida.
       log('aviso', 'WhatsApp rechazó la versión del protocolo (405)', 'Se consulta la versión vigente')
       actualizarVersion = true
+      setConexion('conectando')
+      programar(2000)
+    } else if (/Stream Errored \(ack\)/.test(motivo)) {
+      // Baileys lo informa como 500, pero no es sesión dañada: quedó un aviso sin confirmar.
+      intentos++
+      log('aviso', 'Conexión perdida (WhatsApp esperaba una confirmación)', `Se reconecta en 2 s · ${motivo}`)
       setConexion('conectando')
       programar(2000)
     } else if (codigo === DisconnectReason.badSession) {
@@ -2097,7 +2109,9 @@ function mensajeDeError(err, huboReenvio) {
       ? 'WhatsApp no entregó el archivo ni después de pedirle al celular que lo reenvíe.'
       : 'El enlace del archivo en WhatsApp ya no funciona.'
   }
-  return texto.replace(/https?:\/\/\S+/g, '').trim()
+  // "fetch failed" solo no dice nada: el motivo real (ECONNRESET, ETIMEDOUT…) viene en cause.
+  const causa = err?.cause?.code || err?.cause?.message
+  return (/fetch failed/i.test(texto) && causa ? `${texto} (${causa})` : texto).replace(/https?:\/\/\S+/g, '').trim()
 }
 
 /**
@@ -2159,15 +2173,14 @@ async function descargarMedia(chatId, m, { pedirAlCelular = true } = {}) {
     if (err.code === 'SIN_ESPACIO') liberarEspacio()
     const error = mensajeDeError(err, huboReenvio)
     const actual = buscarMensaje(chatId, m.id)
-    if (actual?.media?.estado === 'error' && actual.media.error === error) {
-      emitir('mensaje', { chatId, mensaje: vistaMensaje(actual) })
-      return actual
-    }
+    // El fallo se cuenta siempre (si no, nunca llega a MAX_FALLOS_MEDIA y vuelve a la cola
+    // en cada reconexión); lo que se calla es el aviso repetido con el mismo error.
+    const repetido = actual?.media?.estado === 'error' && actual.media.error === error
     const fallos = (actual?.media?.fallos || m.media?.fallos || 0) + 1
-    if (fallos === 1 || fallos >= MAX_FALLOS_MEDIA) {
+    if (!repetido && (fallos === 1 || fallos >= MAX_FALLOS_MEDIA)) {
       log('aviso', 'No se pudo descargar un archivo', `${nombreDe(chatId)} · ${error}`)
     }
-    return actualizarMensaje(chatId, m.id, { media: { ...m.media, estado: 'error', error, fallos } })
+    return actualizarMensaje(chatId, m.id, { media: { ...(actual?.media || m.media), estado: 'error', error, fallos } })
   } finally {
     descargando.delete(m.id)
   }
