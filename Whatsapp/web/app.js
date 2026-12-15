@@ -4168,6 +4168,8 @@ document.addEventListener('click', async (e) => {
     return
   }
   if (t.dataset.chat) {
+    // Recién abierto por el toque (ver abajo): el click que llega después no abre otro.
+    if (Date.now() - abiertoPorToque < 800) return
     if (state.activo && state.activo !== t.dataset.chat) guardarBorrador(state.activo, $('#msgInput')?.value || '')
     return abrirChat(t.dataset.chat)
   }
@@ -4613,3 +4615,29 @@ document.addEventListener('click', (e) => {
     $('#telMas').setAttribute('aria-expanded', 'false')
   }
 })
+
+/*
+ * Celular: el chat se abre al levantar el dedo sobre la fila donde se apoyó, sin esperar el
+ * "click". Si la pantalla se mueve bajo el dedo (se cierra el teclado del buscador, entra un
+ * mensaje y la lista se reordena), el navegador descarta el click: en iPhone había que tocar
+ * dos veces y en Android a veces no entraba.
+ */
+let toqueFila = null
+let abiertoPorToque = 0
+document.addEventListener('pointerdown', (e) => {
+  const fila = e.pointerType === 'touch' ? e.target.closest('[data-chat]') : null
+  toqueFila = fila ? { id: fila.dataset.chat, x: e.clientX, y: e.clientY, t: Date.now() } : null
+}, { passive: true })
+document.addEventListener('pointercancel', () => (toqueFila = null), { passive: true })
+document.addEventListener('pointerup', (e) => {
+  const toque = toqueFila
+  toqueFila = null
+  if (!toque || e.pointerType !== 'touch') return
+  // Fue un deslizamiento (scroll) o una pulsación larga (menú del chat): no se abre.
+  if (Math.hypot(e.clientX - toque.x, e.clientY - toque.y) > 12 || Date.now() - toque.t > 550) return
+  abiertoPorToque = Date.now()
+  document.activeElement?.blur?.()
+  cerrarMenu()
+  if (state.activo && state.activo !== toque.id) guardarBorrador(state.activo, $('#msgInput')?.value || '')
+  abrirChat(toque.id)
+}, { passive: true })

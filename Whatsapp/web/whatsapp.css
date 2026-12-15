@@ -781,6 +781,8 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 /* El aviso (modo lectura, desconectado) arriba de todo y compacto; la lista sigue debajo. */
 .modo-tel .banner { margin: 2vw 3vw 0; padding: 2.4vw 3.4vw; border-radius: 12px; font-size: clamp(12.5px, 3.5vw, 14px); line-height: 1.35; }
 .modo-tel .shell { gap: 0; }
+/* Toques sin la espera del doble toque para zoom. */
+@media (hover: none) { button, a, [data-chat], [data-act] { touch-action: manipulation; } }
 /* Android: "⋮" arriba a la derecha, en la fila del título "WhatsApp", como la app de Android. */
 .modo-tel .list-head { position: relative; }
 .android .tel-barra { position: absolute; top: 1vw; right: 3vw; }
