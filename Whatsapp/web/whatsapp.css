@@ -789,3 +789,54 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 .android .tel-mas { background: none; font-size: 0; }
 .android .tel-mas::before { content: "⋮"; font-size: clamp(22px, 6.4vw, 26px); line-height: 1; }
 .android .tel-menu { left: auto; right: 0; }
+
+/* ---------- Visor de fotos y ficha del contacto (como WhatsApp) ---------- */
+.lb-barra, .lb-texto { display: none; }
+.lb-zona { display: grid; place-items: center; }
+.lb-bajar-pc { align-self: center; }
+.info-foto { padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 50%; }
+.info-copiar { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: copy; }
+.info-copiar:active { opacity: 0.6; }
+
+@media (max-width: 720px) {
+  .lightbox { padding: 0; background: #000; place-items: stretch; }
+  .lightbox > .close { display: none; }
+  .lightbox figure { width: 100%; height: 100%; gap: 0; display: flex; flex-direction: column; }
+  .lb-barra {
+    display: flex; align-items: center; gap: 3vw; padding: 2.5vw 3vw;
+    color: #fff; background: rgba(0, 0, 0, 0.6);
+  }
+  .lb-atras, .lb-bajar { color: #fff; width: 10vw; height: 10vw; max-width: 44px; max-height: 44px; display: grid; place-items: center; background: none; border: 0; }
+  .lb-atras svg, .lb-bajar svg { width: 6vw; height: 6vw; max-width: 24px; max-height: 24px; }
+  .lb-titulo { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+  .lb-titulo b { font-size: 4.2vw; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lb-titulo small { font-size: 3.3vw; opacity: 0.75; }
+  .lb-zona { flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+  .lb-zona img { width: 100%; height: 100%; max-height: none; object-fit: contain; border-radius: 0; background: #000; transition: transform 0.15s; }
+  .lb-zona.zoom { overflow: auto; touch-action: pan-x pan-y; place-items: start; }
+  .lb-zona.zoom img { width: 250%; height: auto; max-width: none; transition: none; }
+  .lb-texto {
+    display: block; margin: 0; padding: 3vw 4vw calc(3vw + env(safe-area-inset-bottom));
+    color: #fff; background: rgba(0, 0, 0, 0.6); font-size: 4vw; max-height: 30%; overflow: auto;
+  }
+  .lb-bajar-pc { display: none; }
+
+  /* Ficha: foto grande arriba y miniaturas cuadradas, como en el celular */
+  .info-top .avatar { width: 36vw; height: 36vw; font-size: 12vw; }
+  .info-top h3 { font-size: 5.6vw; }
+  .info-top .info-sub { font-size: 4vw; }
+}
+
+/* ---------- Barra de escritura del celular (como WhatsApp) ---------- */
+#menuAdjuntar .solo-tel { display: none; }
+@media (max-width: 720px) {
+  #menuAdjuntar .solo-tel { display: flex; }
+  .composer { align-items: flex-end; }
+  .composer .field { padding: 0 1vw 0 3.5vw; gap: 0; }
+  .composer .field .icon-btn { flex: none; margin-bottom: clamp(4px, 1.1vw, 5px); color: var(--ink-3); }
+  .android .composer .field { padding-left: 1vw; }
+  .ios .composer .tel-adjuntar { border-radius: 50%; margin-right: 1vw; margin-bottom: clamp(5px, 1.4vw, 6px); }
+  .ios .composer .tel-adjuntar svg.i { width: clamp(22px, 6.4vw, 26px); height: clamp(22px, 6.4vw, 26px); }
+  #menuAdjuntar { min-width: 62vw; }
+  #menuAdjuntar .item { padding-top: 3vw; padding-bottom: 3vw; font-size: 4.2vw; }
+}

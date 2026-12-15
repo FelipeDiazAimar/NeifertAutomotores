@@ -515,6 +515,24 @@ function filaChat(c) {
   </button>`
 }
 
+/*
+ * Cambia el contenido de una lista reusando las filas que no cambiaron (mismo HTML): así no se
+ * vuelven a cargar las fotos y no parpadea al volver de un chat o cuando llega un mensaje.
+ */
+function pintar(contenedor, html) {
+  const plantilla = document.createElement('template')
+  plantilla.innerHTML = html
+  const nuevos = [...plantilla.content.children]
+  const libres = new Map()
+  for (const viejo of contenedor.children) {
+    const lista = libres.get(viejo.outerHTML)
+    lista ? lista.push(viejo) : libres.set(viejo.outerHTML, [viejo])
+  }
+  const final = nuevos.map((n) => libres.get(n.outerHTML)?.shift() || n)
+  if (final.length === contenedor.children.length && final.every((n, i) => n === contenedor.children[i])) return
+  contenedor.replaceChildren(...final)
+}
+
 function renderList() {
   const todos = [...state.chats.values()]
   const archivados = todos.filter((c) => c.archivado)
@@ -553,7 +571,7 @@ function renderList() {
   const res = resultadosHtml()
   // Con búsqueda activa, "sin chats" no es un vacío: los mensajes pueden coincidir igual.
   const cuerpo = filas.length ? filas.map(filaChat).join('') : q && res ? '' : `<div class="empty">${vacio}</div>`
-  $('#chatList').innerHTML = filaArchivados + cuerpo + res
+  pintar($('#chatList'), filaArchivados + cuerpo + res)
 
   // Para una bandeja de trabajo no se esconde nada: el total de la pestaña cuenta también
   // los chats silenciados (silenciar solo apaga los avisos), igual que el filtro "No leídos".
@@ -2017,6 +2035,7 @@ async function cargarInfo(jid) {
   const id = jid || state.activo
   if (!id) return
   const yaAbierto = !pane.hidden
+  if (!yaAbierto) marcarEnHistorial({ nfInfo: true })
   pane.hidden = false
   info.vista = 'ficha'
   if (!yaAbierto || jid) pane.innerHTML = `${cabeceraFija('Información')}<div class="sys">Cargando…</div>`
@@ -2221,10 +2240,13 @@ function vistaFicha(f) {
   const ps = g?.participantes || []
   const partes = [cabeceraFija(f.esGrupo ? 'Info. del grupo' : 'Info. del contacto')]
 
+  // Tocar la foto la abre grande; tocar el número lo copia (como en WhatsApp).
+  const fotoPerfil = f.foto ? rutaApi(`/api/chats/${enc(f.id)}/foto?v=${f.foto}`) : ''
+  const copiable = (txt) => `<button type="button" class="info-copiar tnum" data-copiar="${esc(txt)}" title="Copiar">${esc(txt)}</button>`
   partes.push(`<div class="info-top">
-    ${avatarHtml(f)}
-    <h3>${esc(r.titulo)}</h3>
-    ${r.sub ? `<p class="info-sub ${r.subEsNombre ? '' : 'tnum'}">${esc(r.sub)}</p>` : ''}
+    ${fotoPerfil ? `<button type="button" class="info-foto" data-ver="${fotoPerfil}" data-perfil="${esc(r.titulo)}" aria-label="Ver foto de perfil">${avatarHtml(f)}</button>` : avatarHtml(f)}
+    <h3>${!r.subEsNombre || f.esGrupo ? esc(r.titulo) : copiable(r.titulo)}</h3>
+    ${r.sub ? `<p class="info-sub ${r.subEsNombre ? '' : 'tnum'}">${r.subEsNombre ? esc(r.sub) : copiable(r.sub)}</p>` : ''}
     ${f.esGrupo ? `<p class="info-meta">Grupo${ps.length ? ` · <b>${fmtNum(ps.length)} integrantes</b>` : ''}</p>` : ''}
     ${f.esGrupo && g?.creacion ? `<p class="info-sub">Creado el ${fechaLarga(g.creacion * 1000)}</p>` : ''}
     ${f.sinChat ? '<p class="info-sub">Todavía no hay conversación con este contacto.</p>' : ''}
@@ -2829,7 +2851,18 @@ function renderComposer() {
       <button class="send" data-act="rec-enviar" aria-label="Enviar nota de voz">${ic('send')}</button>`
     return
   }
-  el.innerHTML = `
+  if (matchMedia('(max-width: 720px)').matches) {
+    // Celular: la barra de WhatsApp. iPhone: [+] [texto · emoji] [mic]. Android: [emoji · texto · clip] [mic].
+    // El + / clip abre un solo menú con archivo, contacto, respuestas rápidas y catálogo.
+    const emoji = `<button class="icon-btn" id="emojiBtn" data-act="emojis" aria-label="Emojis" aria-haspopup="dialog" aria-expanded="false">${ic('smile')}</button>`
+    const mas = `<button class="icon-btn tel-adjuntar" data-act="adjuntar" aria-label="Adjuntar" aria-haspopup="menu" aria-expanded="false">${ic(SISTEMA === 'android' ? 'clip' : 'plus')}</button>`
+    const texto = `<textarea id="msgInput" rows="1" placeholder="${sinConexion ? 'Sin conexión: sale cuando vuelva' : SISTEMA === 'android' ? 'Mensaje' : ''}" aria-label="Mensaje"></textarea>`
+    el.innerHTML = `
+      ${SISTEMA === 'android' ? '' : mas}
+      <div class="field">${SISTEMA === 'android' ? emoji + texto + mas : texto + emoji}</div>
+      <button class="send rec" id="sendBtn" data-act="grabar" aria-label="Grabar nota de voz">${ic('mic')}</button>
+      <div class="mencion-panel" id="mencionPanel" role="listbox" aria-label="Mencionar a un integrante" hidden></div>`
+  } else el.innerHTML = `
     <button class="icon-btn" id="emojiBtn" data-act="emojis" aria-label="Emojis" title="Emojis" aria-haspopup="dialog" aria-expanded="false" ${off ? 'disabled' : ''}>${ic('smile')}</button>
     <button class="icon-btn" data-act="adjuntar" aria-label="Adjuntar" title="Adjuntar" aria-haspopup="menu" aria-expanded="false" ${off ? 'disabled' : ''}>${ic('clip')}</button>
     <button class="icon-btn" data-act="btn-rapidas" aria-label="Respuestas rápidas" title="Respuestas rápidas" aria-haspopup="menu" aria-expanded="false" ${off ? 'disabled' : ''}>${ic('bolt')}</button>
@@ -3673,6 +3706,8 @@ function marcarEnHistorial(marca) {
   else history.pushState(nuevo, '')
 }
 window.addEventListener('popstate', (e) => {
+  if (!$('#lightbox').hidden && !e.state?.nfVisor) ocultarVisor()
+  if (!$('#infoPane').hidden && !e.state?.nfInfo) cerrarInfo()
   if (state.activo && !e.state?.nfChat) cerrarChat()
   if (state.verArchivados && !e.state?.nfArch && !e.state?.nfChat) {
     state.verArchivados = false
@@ -4081,9 +4116,9 @@ document.addEventListener('click', async (e) => {
   if (!e.target.closest('#menuRapidas, #menuCatalogo, [data-act="btn-rapidas"], [data-act="btn-catalogo"]')) cerrarMenusChat()
   const emo = e.target.closest('[data-emoji]')
   if (emo) return ponerEmoji(emo.dataset.emoji)
-  const t = e.target.closest('[data-chat],[data-filter],[data-play],[data-seek],[data-ver],[data-view],[data-act],[data-pref],[data-descargar],[data-opciones],[data-reaccionar],[data-cita],[data-velocidad],[data-revelar],[data-chat-act],[data-persona],[data-info-tab],[data-res],[data-fwd],[data-bajar],[data-salida-act],[data-mencion],[data-contacto-fila],[data-producto],[data-rapida],[data-rapida-editar],[data-rapida-borrar],[data-escribirle],[data-catalogo-enviar]')
+  const t = e.target.closest('[data-chat],[data-filter],[data-play],[data-seek],[data-ver],[data-view],[data-act],[data-pref],[data-descargar],[data-opciones],[data-reaccionar],[data-cita],[data-velocidad],[data-revelar],[data-chat-act],[data-persona],[data-info-tab],[data-res],[data-fwd],[data-bajar],[data-salida-act],[data-mencion],[data-contacto-fila],[data-producto],[data-rapida],[data-rapida-editar],[data-rapida-borrar],[data-escribirle],[data-catalogo-enviar],[data-copiar]')
   if (!t) {
-    if (e.target.id === 'lightbox') $('#lightbox').hidden = true
+    if (e.target.id === 'lightbox' || e.target.classList?.contains('lb-zona')) cerrarVisor()
     return
   }
   if (t.dataset.mencion) return ponerMencion(t.dataset.mencion, t.dataset.nombre)
@@ -4194,11 +4229,16 @@ document.addEventListener('click', async (e) => {
     return actualizarVoz(id)
   }
   if (t.dataset.ver) {
-    const bajar = `${t.dataset.ver}${t.dataset.ver.includes('?') ? '&' : '?'}descargar=1`
-    $('#lbFig').innerHTML = `<img src="${t.dataset.ver}" alt="Foto ampliada"><a class="btn ghost chico" href="${bajar}" style="align-self:center">${ic('download')}Descargar</a>`
-    $('#lightbox').hidden = false
-    return
+    // Foto de perfil (ficha): sin descargar. Foto de un mensaje: quién la mandó, cuándo y su texto.
+    if (t.dataset.perfil) return abrirVisor(t.dataset.ver, { titulo: t.dataset.perfil, bajar: false })
+    const m = state.mensajes.get(t.closest('.msg')?.dataset.id)
+    return abrirVisor(t.dataset.ver, {
+      titulo: m ? autorDe(m) : '',
+      sub: m?.ts ? `${new Date(m.ts).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}, ${new Date(m.ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}` : '',
+      texto: m?.texto || '',
+    })
   }
+  if (t.dataset.copiar) return copiarTexto(t.dataset.copiar, 'Número copiado.')
   if (t.dataset.view) return setView(t.dataset.view)
   if (t.dataset.pref) {
     const k = t.dataset.pref
@@ -4347,6 +4387,7 @@ document.addEventListener('click', async (e) => {
       break
     }
     case 'cerrar-info':
+      if (history.state?.nfInfo) return history.back() // lo cierra popstate
       cerrarInfo()
       break
     case 'crm-ver':
@@ -4408,6 +4449,9 @@ document.addEventListener('click', async (e) => {
     case 'adj-respuestas': cerrarAdjuntar(); cerrarMenusChat(); abrirRespuestas(); break
     case 'btn-rapidas': abrirMenuRapidas(t); break
     case 'btn-catalogo': abrirMenuCatalogo(t); break
+    // Desde el menú del + en el celular: se abren en el mismo lugar, sobre la barra.
+    case 'adj-rapidas': abrirMenuRapidas($('[data-act="adjuntar"]')); break
+    case 'adj-catalogo-menu': abrirMenuCatalogo($('[data-act="adjuntar"]')); break
     case 'cerrar-contacto': $('#contactoDlg').close(); break
     case 'contacto-enviar': enviarContactosElegidos(); break
     case 'cerrar-catalogo': $('#catalogoDlg').close(); break
@@ -4451,8 +4495,7 @@ document.addEventListener('click', async (e) => {
       renderLog()
       break
     case 'lb-close':
-      $('#lightbox').hidden = true
-      $('#lbFig').innerHTML = ''
+      cerrarVisor()
       break
   }
 })
@@ -4541,7 +4584,7 @@ document.addEventListener('keydown', (e) => {
     enviarTexto()
   }
   if (e.key === 'Escape') {
-    if (!$('#lightbox').hidden) $('#lightbox').hidden = true
+    if (!$('#lightbox').hidden) cerrarVisor()
     else if (!$('#emojiPanel').hidden) cerrarEmojis()
     else if (!$('#menuAdjuntar').hidden) cerrarAdjuntar()
     else if (!$('#menuRapidas').hidden || !$('#menuCatalogo').hidden) cerrarMenusChat()
@@ -4641,3 +4684,112 @@ document.addEventListener('pointerup', (e) => {
   if (state.activo && state.activo !== toque.id) guardarBorrador(state.activo, $('#msgInput')?.value || '')
   abrirChat(toque.id)
 }, { passive: true })
+
+/*
+ * Celular: tocar fuera de la caja de texto (o del buscador) esconde el teclado, como en la
+ * app. No lo esconden enviar, los emojis ni las menciones, para seguir escribiendo.
+ * Deslizar los mensajes o la lista: en iPhone lo esconde (como WhatsApp de iPhone); en Android
+ * no (como WhatsApp de Android).
+ */
+let toqueAfuera = null
+document.addEventListener('pointerdown', (e) => {
+  toqueAfuera = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY, lista: !!e.target.closest?.('#messages, #chatList') } : null
+}, { passive: true, capture: true })
+// Al empezar a deslizar, el navegador cancela el toque (pointercancel): ahí arranca el scroll.
+document.addEventListener('pointercancel', (e) => {
+  const toque = toqueAfuera
+  toqueAfuera = null
+  const campo = document.activeElement
+  if (SISTEMA === 'ios' && toque?.lista && e.pointerType === 'touch' && campo?.matches?.('input, textarea')) campo.blur()
+}, { passive: true, capture: true })
+document.addEventListener('pointerup', (e) => {
+  const toque = toqueAfuera
+  toqueAfuera = null
+  const campo = document.activeElement
+  if (!toque || e.pointerType !== 'touch' || !campo?.matches?.('input, textarea')) return
+  if (Math.hypot(e.clientX - toque.x, e.clientY - toque.y) > 12) return
+  if (campo.contains(e.target) || e.target.closest?.('input, textarea, .composer .field, .search, #sendBtn, #emojiPanel, #emojiBtn, #mencionPanel')) return
+  campo.blur()
+}, { passive: true, capture: true })
+
+/* ---------------- Visor de fotos (como WhatsApp en el celular) ----------------
+   Fondo negro, arriba ← con quién la mandó y cuándo, y descargar; abajo el texto de la foto.
+   Doble toque: zoom. Deslizar hacia abajo o "atrás" del celular: cierra. En la PC se ve como antes. */
+function abrirVisor(src, { titulo = '', sub = '', texto = '', bajar = true } = {}) {
+  const descarga = bajar ? `${src}${src.includes('?') ? '&' : '?'}descargar=1` : ''
+  $('#lbFig').innerHTML = `
+    <div class="lb-barra">
+      <button type="button" class="lb-atras" data-act="lb-close" aria-label="Cerrar">${ic('back')}</button>
+      <div class="lb-titulo"><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+      ${descarga ? `<a class="lb-bajar" href="${descarga}" aria-label="Descargar">${ic('download')}</a>` : ''}
+    </div>
+    <div class="lb-zona"><img src="${src}" alt="Foto ampliada"></div>
+    ${texto ? `<p class="lb-texto">${formatear(texto)}</p>` : ''}
+    ${descarga ? `<a class="btn ghost chico lb-bajar-pc" href="${descarga}">${ic('download')}Descargar</a>` : ''}`
+  $('#lightbox').hidden = false
+  marcarEnHistorial({ nfVisor: true })
+}
+function ocultarVisor() {
+  $('#lightbox').hidden = true
+  $('#lbFig').innerHTML = ''
+}
+function cerrarVisor() {
+  if (history.state?.nfVisor) return history.back() // lo cierra popstate
+  ocultarVisor()
+}
+
+function copiarTexto(texto, aviso) {
+  // Primero el método viejo: es sincrónico y anda dentro del iframe del CRM y en el iPhone.
+  // El portapapeles moderno puede quedar colgado sin permiso, así que va de respaldo.
+  const campo = Object.assign(document.createElement('textarea'), { value: texto, readOnly: true })
+  campo.style.cssText = 'position:fixed;opacity:0;top:0;left:0'
+  document.body.append(campo)
+  campo.select()
+  campo.setSelectionRange(0, texto.length)
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {}
+  campo.remove()
+  if (ok) return toast(aviso)
+  navigator.clipboard?.writeText(texto).then(() => toast(aviso), () => toast('No se pudo copiar.'))
+}
+
+// Doble toque: zoom (después se mueve con el dedo). Deslizar hacia abajo sin zoom: cierra.
+let visorToque = { ultimo: 0, y: 0, x: 0, arrastre: false }
+$('#lightbox').addEventListener('pointerdown', (e) => {
+  const zona = e.target.closest('.lb-zona')
+  if (!zona || e.pointerType !== 'touch') return
+  visorToque = { ...visorToque, x: e.clientX, y: e.clientY, arrastre: !zona.classList.contains('zoom') }
+})
+$('#lightbox').addEventListener('pointermove', (e) => {
+  const img = $('#lbFig .lb-zona img')
+  if (!visorToque.arrastre || !img) return
+  const dy = Math.max(0, e.clientY - visorToque.y)
+  img.style.transform = `translateY(${dy}px)`
+  $('#lightbox').style.backgroundColor = `rgba(0, 0, 0, ${Math.max(0.35, 1 - dy / 400)})`
+})
+$('#lightbox').addEventListener('pointerup', (e) => {
+  const zona = $('#lbFig .lb-zona')
+  const img = zona?.querySelector('img')
+  if (!zona || e.pointerType !== 'touch') return
+  const dy = e.clientY - visorToque.y
+  const arrastraba = visorToque.arrastre
+  visorToque.arrastre = false
+  if (img) img.style.transform = ''
+  $('#lightbox').style.backgroundColor = ''
+  if (arrastraba && dy > 110) return cerrarVisor()
+  if (Math.hypot(e.clientX - visorToque.x, dy) > 12) return
+  const ahora = Date.now()
+  if (ahora - visorToque.ultimo < 320) {
+    visorToque.ultimo = 0
+    const r = zona.getBoundingClientRect()
+    const fx = (e.clientX - r.left) / r.width
+    const fy = (e.clientY - r.top) / r.height
+    zona.classList.toggle('zoom')
+    if (zona.classList.contains('zoom')) {
+      zona.scrollLeft = fx * zona.scrollWidth - r.width / 2
+      zona.scrollTop = fy * zona.scrollHeight - r.height / 2
+    }
+  } else visorToque.ultimo = ahora
+})
