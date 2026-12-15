@@ -109,6 +109,13 @@
     </div>
     <div class="pane glass shadow list-pane">
       <div class="list-head">
+        <!-- Modo teléfono (CRM en el celular): el "•••" de la app, con la salida al CRM. -->
+        <div class="tel-barra" hidden>
+          <button type="button" class="tel-mas" id="telMas" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones">•••</button>
+          <div class="tel-menu" id="telMenu" role="menu" hidden>
+            <button type="button" role="menuitem" data-act="salir-modo-tel">Volver al CRM</button>
+          </div>
+        </div>
         <div class="list-tools">
           <label class="search" for="search">
             <svg class="i"><use href="#i-search"/></svg>

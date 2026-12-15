@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Archive, Download, Eye, EyeOff, FileText, RefreshCw, Upload } from 'lucide-react'
+import { Archive, Download, Eye, EyeOff, FileText, RefreshCw, Smartphone, Upload } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { tokenActual } from '@/crm/services/usuarios.service'
 import { useCrmPerfil } from '@/crm/hooks/useCrmPerfil'
 import { useUiStore } from '@/store/useUiStore'
-import { APP_INSTALADA } from '@/crm/lib/appInstalada'
+import { useSoloWhatsapp } from '@/crm/lib/appInstalada'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 
 // Dirección del servidor de WhatsApp.
 const PANEL_URL = (import.meta.env.VITE_WHATSAPP_PANEL_URL || '').replace(/\/+$/, '')
@@ -281,6 +282,9 @@ const telefonoLegible = (t) => (/^549\d{10}$/.test(t || '') ? `+54 9 ${t.slice(3
  */
 export default function WhatsappPage() {
   const theme = useUiStore((s) => s.theme)
+  const setModoTelefono = useUiStore((s) => s.setModoTelefono)
+  const soloWhatsapp = useSoloWhatsapp()
+  const esCelular = useMediaQuery('(max-width: 767px)')
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const iframeRef = useRef(null)
@@ -389,6 +393,11 @@ export default function WhatsappPage() {
     if (listo) enviar({ tipo: 'nf-wa:tema', tema: theme })
   }, [listo, theme, enviar])
 
+  // Modo teléfono: el panel muestra su botón "•••" (con "Volver al CRM") y va directo a los chats.
+  useEffect(() => {
+    if (listo) enviar({ tipo: 'nf-wa:modo-tel', activo: soloWhatsapp })
+  }, [listo, soloWhatsapp, enviar])
+
   // Desde un botón de WhatsApp del CRM (/crm/whatsapp?tel=…&texto=…): cuando el panel está
   // listo, le pide abrir ese chat con el mensaje escrito (sin enviarlo). Se hace una sola vez.
   const pedidoChat = useRef(null)
@@ -417,6 +426,8 @@ export default function WhatsappPage() {
         setListo(true)
         if (tipo === 'nf-wa:listo') setError('')
         else setEstado(null)
+      } else if (tipo === 'nf-wa:salir-modo-tel') {
+        setModoTelefono(false)
       } else if (tipo === 'nf-wa:estado') {
         setEstado(e.data)
       } else if (tipo === 'nf-wa:abrir' && typeof e.data.ruta === 'string' && /^\/crm\//.test(e.data.ruta)) {
@@ -426,7 +437,7 @@ export default function WhatsappPage() {
     }
     window.addEventListener('message', alMensaje)
     return () => window.removeEventListener('message', alMensaje)
-  }, [enviar, navigate])
+  }, [enviar, navigate, setModoTelefono])
 
   if (!PANEL_URL) {
     return (
@@ -447,17 +458,27 @@ export default function WhatsappPage() {
     <div
       className={cn(
         'flex flex-col gap-3',
-        APP_INSTALADA
-          ? 'h-[100dvh] px-2 pb-[env(safe-area-inset-bottom)] pt-[max(env(safe-area-inset-top),0.5rem)]'
+        soloWhatsapp
+          ? 'h-[100dvh] pt-[env(safe-area-inset-top)]'
           : '-mx-1 -mb-6 h-[calc(100dvh-5.75rem)] md:-mx-3 md:mt-0.5 md:h-[calc(100dvh-2.125rem)]',
       )}
     >
       {/* 40 px de alto y a 26 px del borde: queda centrado con el logo de Neifert de la barra lateral. */}
-      <header className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-2">
+      <header className={cn('flex min-h-10 flex-wrap items-center gap-x-4 gap-y-2', soloWhatsapp && 'hidden')}>
         <h1 className="flex items-center gap-2 font-display text-xl font-bold text-ink">
           <WhatsappIcono className="h-6 w-6" />
           <span className="max-sm:sr-only">WhatsApp</span>
         </h1>
+        {esCelular && (
+          <button
+            type="button"
+            onClick={() => setModoTelefono(true)}
+            className="glass flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-ink"
+          >
+            <Smartphone size={16} />
+            Modo teléfono
+          </button>
+        )}
         {/* Ajustes de administración: en el celular no entran y no hacen falta para chatear. */}
         <div className="max-md:hidden">
           <ControlLectura lectura={lectura} onCambio={tomarAjuste} />

@@ -1608,6 +1608,12 @@ window.addEventListener('message', async (e) => {
     if (e.data.tema !== 'dark' && e.data.tema !== 'light') return
     document.documentElement.dataset.theme = e.data.tema
     syncTema()
+  } else if (tipo === 'nf-wa:modo-tel' && (await delCrm(e))) {
+    // CRM en el celular, solo WhatsApp: sin pestañas arriba, así que se va directo a los chats.
+    const activo = !!e.data.activo
+    document.documentElement.classList.toggle('modo-tel', activo)
+    $('.tel-barra').hidden = !activo
+    if (activo && state.conn.conexion === 'conectado') setView('inbox')
   } else if (tipo === 'nf-wa:vista' && (await delCrm(e))) {
     if (e.data.vista === 'inbox' || e.data.vista === 'connect') setView(e.data.vista)
   } else if (tipo === 'nf-wa:chat' && (await delCrm(e))) {
@@ -4557,3 +4563,18 @@ entrar()
   // Leyendo de la base (PC servidor apagada) no hay eventos en vivo: se carga una vez.
   .then((ok) => ok && (NUBE ? arrancarNube() : conectarEventos()))
   .catch(() => pantallaSinSesion({ error: 'No se pudo conectar con el servidor del WhatsApp.' }))
+
+/* Modo teléfono: el "•••" abre el menú con "Volver al CRM" (le avisa al CRM que salga del modo). */
+$('#telMas').addEventListener('click', (e) => {
+  e.stopPropagation()
+  const menu = $('#telMenu')
+  menu.hidden = !menu.hidden
+  $('#telMas').setAttribute('aria-expanded', String(!menu.hidden))
+})
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-act="salir-modo-tel"]')) avisarAlCrm({ tipo: 'nf-wa:salir-modo-tel' })
+  if (!$('#telMenu').hidden) {
+    $('#telMenu').hidden = true
+    $('#telMas').setAttribute('aria-expanded', 'false')
+  }
+})

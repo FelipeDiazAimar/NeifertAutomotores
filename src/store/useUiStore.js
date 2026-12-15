@@ -35,6 +35,13 @@ export const useUiStore = create((set, get) => ({
   // pantalla: así no se recarga y los chats y mensajes siguen llegando en tiempo real.
   whatsappMontado: false,
   montarWhatsapp: () => set({ whatsappMontado: true }),
+  // "Modo teléfono": en el celular, WhatsApp solo y a pantalla completa (sin el menú del CRM).
+  // Arranca prendido; se guarda si la persona lo apaga.
+  modoTelefono: typeof window === 'undefined' || localStorage.getItem('nf-wa-modo-tel') !== 'off',
+  setModoTelefono: (activo) => {
+    localStorage.setItem('nf-wa-modo-tel', activo ? 'on' : 'off')
+    set({ modoTelefono: activo })
+  },
 
   setTheme: (theme) => {
     localStorage.setItem(STORAGE_KEY, theme)

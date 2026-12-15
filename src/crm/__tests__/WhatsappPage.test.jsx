@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('@/crm/services/usuarios.service', () => ({ tokenActual: async () => 'token' }))
 vi.mock('@/store/useUiStore', () => ({ useUiStore: (sel) => sel({ theme: 'light' }) }))
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => false }))
 // Rol del usuario logueado: se cambia en cada test que lo necesita.
 let rolActual = 'vendedor'
 vi.mock('@/crm/hooks/useCrmPerfil', () => ({ useCrmPerfil: () => ({ rol: rolActual }) }))
