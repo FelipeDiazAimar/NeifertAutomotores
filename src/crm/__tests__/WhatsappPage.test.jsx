@@ -228,6 +228,29 @@ describe('WhatsappPage', () => {
     expect(postMessage).toHaveBeenCalledWith({ tipo: 'nf-wa:actualizar' }, 'http://localhost:3100')
   })
 
+  it('el respaldo lo descarga cualquiera; cargar uno queda solo para quien maneja la línea', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({}))
+    montar()
+    const panel = (await screen.findByTitle('WhatsApp de la concesionaria')).contentWindow
+    const postMessage = vi.spyOn(panel, 'postMessage')
+    const delPanel = (data) =>
+      act(() => window.dispatchEvent(new MessageEvent('message', { origin: 'http://localhost:3100', source: panel, data: { origen: 'nf-wa', ...data } })))
+    const estado = { tipo: 'nf-wa:estado', conexion: 'conectado', clase: '', texto: 'Conectada', vista: 'inbox', hayLinea: true }
+
+    await delPanel({ tipo: 'nf-wa:listo' })
+    // Vendedor: puede descargar, no cargar.
+    await delPanel({ ...estado, puedeRespaldar: true, puedeHistorial: false })
+    await userEvent.click(screen.getByRole('button', { name: /Historial/ }))
+    expect(screen.queryByText(/Cargar un respaldo/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('menuitem', { name: /Respaldo completo/ }))
+    expect(postMessage).toHaveBeenCalledWith({ tipo: 'nf-wa:exportar' }, 'http://localhost:3100')
+
+    // Administrador: las dos.
+    await delPanel({ ...estado, puedeRespaldar: true, puedeHistorial: true })
+    await userEvent.click(screen.getByRole('button', { name: /Historial/ }))
+    expect(screen.getByText(/Cargar un respaldo/)).toBeInTheDocument()
+  })
+
   it('si el panel nunca termina de cargar, vuelve a probar en vez de quedar cargando', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetch = servidorQue(true)

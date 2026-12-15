@@ -93,7 +93,7 @@ function VerificandoLinea() {
  * del servidor: acá solo se elige. El archivo del respaldo se elige acá porque desde
  * adentro del panel (otra página) el navegador no deja abrir el selector de archivos.
  */
-function ControlHistorial({ enviar }) {
+function ControlHistorial({ enviar, puedeCargar }) {
   const [abierto, setAbierto] = useState(false)
   const archivoRef = useRef(null)
 
@@ -141,22 +141,27 @@ function ControlHistorial({ enviar }) {
               <span className="block text-[12.5px] leading-snug text-ink-2">Todos los chats con sus fotos, audios, videos y documentos, cifrado igual que el de la nube. Se abre con “Cargar respaldo”.</span>
             </span>
           </button>
-          <div className="my-1.5 h-px bg-line" />
-          <button
-            type="button"
-            role="menuitem"
-            className={opcion}
-            onClick={() => {
-              setAbierto(false)
-              archivoRef.current?.click()
-            }}
-          >
-            <Upload size={18} className="mt-0.5 shrink-0 text-ink-2" />
-            <span>
-              <span className="block text-sm font-semibold text-ink">Cargar un respaldo (.zip o .rar)</span>
-              <span className="block text-[12.5px] leading-snug text-ink-2">Suma los mensajes y archivos que falten. Sirve el respaldo de acá (.enc) o el "Exportar chat" del celular.</span>
-            </span>
-          </button>
+          {/* Cargar un respaldo cambia los chats: solo administradores. */}
+          {puedeCargar && (
+            <>
+              <div className="my-1.5 h-px bg-line" />
+              <button
+                type="button"
+                role="menuitem"
+                className={opcion}
+                onClick={() => {
+                  setAbierto(false)
+                  archivoRef.current?.click()
+                }}
+              >
+                <Upload size={18} className="mt-0.5 shrink-0 text-ink-2" />
+                <span>
+                  <span className="block text-sm font-semibold text-ink">Cargar un respaldo (.zip o .rar)</span>
+                  <span className="block text-[12.5px] leading-snug text-ink-2">Suma los mensajes y archivos que falten. Sirve el respaldo de acá (.enc) o el "Exportar chat" del celular.</span>
+                </span>
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -531,9 +536,10 @@ export default function WhatsappPage() {
               })}
             </div>
 
-            {!enLectura && estado.puedeHistorial && (
+            {/* Descargar el respaldo: todos. Cargar uno: solo administradores (puedeHistorial). */}
+            {!enLectura && (estado.puedeRespaldar || estado.puedeHistorial) && (
               <div className="max-md:hidden">
-                <ControlHistorial enviar={enviar} />
+                <ControlHistorial enviar={enviar} puedeCargar={!!estado.puedeHistorial} />
               </div>
             )}
 

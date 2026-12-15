@@ -386,7 +386,8 @@ const resumenDeExportacion = (chats) => {
 // El respaldo local es SIEMPRE completo (todos los chats con todos sus archivos descargados) y cifrado con
 // WA_BACKUP_CLAVE, igual que el de la nube. Sin la clave no se hace: nunca sale uno sin cifrar.
 // Se abre con "Cargar respaldo" en el panel o con `npm run descifrar-respaldo`.
-app.get('/api/exportar', exigirLinea, accion('exportar_chats', async (req, res) => {
+// Lo puede bajar cualquiera que entra a la bandeja (ya ve esos chats); cargar uno sigue siendo de administradores.
+app.get('/api/exportar', accion('exportar_chats', async (req, res) => {
   if (!BACKUP_CLAVE) throw Object.assign(new Error('Falta WA_BACKUP_CLAVE en la configuración del servidor: el respaldo local va siempre cifrado.'), { status: 400 })
   const chats = listarChats()
   const resumen = resumenDeExportacion(chats)

@@ -3475,7 +3475,9 @@ function renderPill() {
     hayLinea: hayLinea(),
     puedeActualizar: puede.escribir(),
     actualizarHabilitado: puedeActualizar(),
-    // Descargar o cargar el historial: solo los que manejan la línea, con el servidor andando.
+    // Descargar el respaldo: cualquiera que entra. Cargar uno: solo los que manejan la línea.
+    // Las dos, con el servidor andando.
+    puedeRespaldar: !NUBE && !['servicio', 'nube'].includes(conexion),
     puedeHistorial: puede.linea() && !NUBE && !['servicio', 'nube'].includes(conexion),
     actualizando,
   })
