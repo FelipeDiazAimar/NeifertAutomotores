@@ -588,9 +588,10 @@ async function alActualizarConexion(s, { connection, lastDisconnect, qr }) {
     } else if (/Stream Errored \(ack\)/.test(motivo)) {
       // Baileys lo informa como 500, pero no es sesión dañada: quedó un aviso sin confirmar.
       intentos++
-      log('aviso', 'Conexión perdida (WhatsApp esperaba una confirmación)', `Se reconecta en 2 s · ${motivo}`)
+      const espera = Math.min(60000, 2000 * 2 ** Math.min(intentos - 1, 5))
+      log('aviso', 'Conexión perdida (WhatsApp esperaba una confirmación)', `Reintento ${intentos} en ${Math.round(espera / 1000)} s · ${motivo}`)
       setConexion('conectando')
-      programar(2000)
+      programar(espera)
     } else if (codigo === DisconnectReason.badSession) {
       // Sesión dañada: a veces se arregla sola; si no, hay que restaurar el respaldo o vincular de nuevo.
       intentos++
@@ -2110,7 +2111,8 @@ function mensajeDeError(err, huboReenvio) {
       : 'El enlace del archivo en WhatsApp ya no funciona.'
   }
   // "fetch failed" solo no dice nada: el motivo real (ECONNRESET, ETIMEDOUT…) viene en cause.
-  const causa = err?.cause?.code || err?.cause?.message
+  // AggregateError (falló IPv4 e IPv6): el código está en cause.errors.
+  const causa = err?.cause?.code || err?.cause?.errors?.[0]?.code || err?.cause?.message
   return (/fetch failed/i.test(texto) && causa ? `${texto} (${causa})` : texto).replace(/https?:\/\/\S+/g, '').trim()
 }
 
