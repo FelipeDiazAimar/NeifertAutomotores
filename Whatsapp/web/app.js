@@ -2596,6 +2596,8 @@ function abrirMenuChat(id, ancla) {
 }
 
 function cerrarMenu() {
+  $('#focoFondo')?.remove()
+  $('#menuMsg')?.classList.remove('foco', 'barra-android')
   for (const sel of ['#menuMsg', '#menuChat']) {
     const menu = $(sel)
     if (menu && !menu.hidden) menu.hidden = true
@@ -4463,6 +4465,7 @@ document.addEventListener('click', async (e) => {
     case 'adj-respuestas': cerrarAdjuntar(); cerrarMenusChat(); abrirRespuestas(); break
     case 'btn-rapidas': abrirMenuRapidas(t); break
     case 'btn-catalogo': abrirMenuCatalogo(t); break
+    case 'cerrar-foco': cerrarMenu(); break
     // Desde el menú del + en el celular: se abren en el mismo lugar, sobre la barra.
     case 'adj-rapidas': abrirMenuRapidas($('[data-act="adjuntar"]')); break
     case 'adj-catalogo-menu': abrirMenuCatalogo($('[data-act="adjuntar"]')); break
@@ -4818,7 +4821,7 @@ let largoHasta = 0
 document.addEventListener('pointerdown', (e) => {
   clearTimeout(toqueLargo?.timer)
   toqueLargo = null
-  if (e.pointerType !== 'touch' || seleccion.activa || e.target.closest('[data-act], [data-play], [data-seek], [data-ver], a, input, textarea')) return
+  if (e.pointerType !== 'touch' || seleccion.activa || e.target.closest('input, textarea')) return
   const burbuja = e.target.closest('#messages .msg')
   const fila = burbuja ? null : e.target.closest('#chatList [data-chat]')
   if (!burbuja && !fila) return
@@ -4830,7 +4833,10 @@ document.addEventListener('pointerdown', (e) => {
     document.activeElement?.blur?.()
     if (burbuja) {
       const m = state.mensajes.get(burbuja.dataset.id)
-      if (m && m.tipo !== 'desconocido') abrirMenu(m.id, burbuja.getBoundingClientRect(), burbuja.querySelector('[data-opciones]'))
+      if (m && m.tipo !== 'desconocido') {
+        abrirMenu(m.id, burbuja.getBoundingClientRect(), burbuja.querySelector('[data-opciones]'))
+        enfocarMensaje(burbuja)
+      }
     } else if (!sinServidor()) abrirMenuChat(fila.dataset.chat, fila.getBoundingClientRect())
   }, 480)
   toqueLargo = toque
@@ -4853,3 +4859,69 @@ document.addEventListener('click', (e) => {
     e.preventDefault()
   }
 }, true)
+
+/*
+ * Pulsación larga en un mensaje, como WhatsApp: el fondo se desenfoca, el mensaje queda nítido,
+ * las reacciones van en una píldora arriba y el menú abajo. El mensaje que se ve es una copia
+ * (no se puede tocar); tocar el fondo cierra todo.
+ */
+function enfocarMensaje(burbuja) {
+  const menu = $('#menuMsg')
+  if (menu.hidden) return
+  const reac = menu.querySelector('.reac-bar')
+  const r = burbuja.getBoundingClientRect()
+  const fondo = document.createElement('div')
+  fondo.id = 'focoFondo'
+  const copia = burbuja.cloneNode(true)
+  copia.removeAttribute('data-id')
+  copia.inert = true
+  copia.classList.add('msg-foco')
+  fondo.append(copia)
+  document.body.append(fondo)
+  menu.classList.add('foco')
+
+  const margen = 8
+  const sep = 8
+  const encuadrar = (ancho, desde) => Math.max(margen, Math.min(desde, innerWidth - ancho - margen))
+  const mia = burbuja.classList.contains('out')
+
+  if (SISTEMA === 'android') {
+    // Android: el mensaje queda en su lugar marcado en verde, arriba la barra de íconos
+    // (en lugar del encabezado del chat) y las reacciones en una píldora sobre el mensaje.
+    fondo.classList.add('android')
+    const marca = document.createElement('div')
+    marca.className = 'foco-marca'
+    Object.assign(marca.style, { top: `${r.top - 3}px`, height: `${r.height + 6}px` })
+    fondo.prepend(marca)
+    Object.assign(copia.style, { top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px` })
+    menu.classList.add('barra-android')
+    menu.insertAdjacentHTML('afterbegin', `<button class="item cerrar-foco" role="menuitem" data-act="cerrar-foco" aria-label="Cerrar">${ic('back')}</button>`)
+    Object.assign(menu.style, { left: '0px', top: '0px', bottom: '' })
+    if (reac) {
+      const altoBarra = menu.offsetHeight
+      let arribaReac = r.top - sep - reac.offsetHeight
+      if (arribaReac < altoBarra + margen) arribaReac = r.bottom + sep
+      reac.style.left = `${encuadrar(reac.offsetWidth, mia ? r.right - reac.offsetWidth : r.left)}px`
+      reac.style.top = `${arribaReac}px`
+    }
+    return
+  }
+
+  const altoReac = reac?.offsetHeight || 0
+  const altoMenu = menu.offsetHeight
+  const altoMsg = Math.min(r.height, innerHeight * 0.4)
+  // El mensaje se corre lo justo para que entren las reacciones arriba y el menú abajo.
+  let arriba = Math.min(r.top, innerHeight - margen - altoMenu - sep - altoMsg)
+  arriba = Math.max(arriba, margen + altoReac + sep)
+  Object.assign(copia.style, { top: `${arriba}px`, left: `${r.left}px`, width: `${r.width}px`, maxHeight: `${altoMsg}px` })
+
+  const izqMenu = encuadrar(menu.offsetWidth, mia ? r.right - menu.offsetWidth : r.left)
+  menu.style.left = `${izqMenu}px`
+  menu.style.top = `${arriba + altoMsg + sep}px`
+  menu.style.bottom = ''
+  if (reac) {
+    const izqReac = encuadrar(reac.offsetWidth, mia ? r.right - reac.offsetWidth : r.left)
+    reac.style.left = `${izqReac - izqMenu}px`
+    reac.style.top = `${-(altoMsg + sep * 2 + altoReac)}px`
+  }
+}
