@@ -13,6 +13,9 @@ export default defineConfig({
     environment: 'node',
     // Con toda la suite corriendo, algún test de componentes pasaba los 5 s por defecto.
     testTimeout: 15000,
+    // 12 procesos jsdom a la vez saturan la PC (suite de 7 min y timeouts al azar); la mitad rinde más.
+    maxWorkers: '50%',
+    minWorkers: 1,
     globals: true, // habilita el auto-cleanup de @testing-library/react entre tests
     include: [
       'src/server/__tests__/**/*.test.{js,jsx}',
