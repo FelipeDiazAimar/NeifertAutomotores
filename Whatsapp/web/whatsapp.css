@@ -934,3 +934,22 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 @media (hover: none) and (max-width: 720px) {
   #focoFondo, .menu-msg, .tel-menu, #chatList, #messages, .conv-head, .list-head { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
+
+/* Pulsación larga en iPhone: menú corto y el resto en "Más…" (como WhatsApp). */
+.menu-msg.foco .item-mas, .menu-msg .mas-sep { display: none; }
+.menu-msg.foco .mas-sep { display: block; margin: 1vw 4vw; border: 0; border-top: 1px solid var(--line); }
+.menu-msg.foco.ver-mas .item-mas { display: flex; }
+.menu-msg.foco.ver-mas > .item:not(.item-mas), .menu-msg.foco.ver-mas .mas-sep { display: none; }
+.menu-msg.foco [data-act="eliminar-msg"] { color: var(--red, #e5484d); }
+/* Mensaje que no entra entero: se desvanece abajo en lugar de cortarse en seco. */
+#focoFondo .msg-foco.recortado { -webkit-mask-image: linear-gradient(#000 85%, transparent); mask-image: linear-gradient(#000 85%, transparent); }
+#focoFondo .foco-lista { display: block; min-height: 0; }
+#focoFondo .msg-list .msg-foco { margin: 0; max-width: none; }
+/* Mensaje largo: reacciones + mensaje se deslizan; el menú queda fijo abajo. */
+#focoFondo .foco-scroll { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+#focoFondo.largo .msg-foco { position: relative; }
+#focoFondo .foco-scroll .reac-bar {
+  display: inline-flex; gap: 1vw; padding: 1.5vw 2.5vw; border-radius: 99px; background: var(--popover);
+  box-shadow: 0 12px 30px -12px var(--shadow); animation: nf-crece 0.2s ease-out; transform-origin: center right;
+}
+#focoFondo .foco-scroll .reac-bar button { width: 11vw; height: 11vw; font-size: 7vw; display: grid; place-items: center; border-radius: 99px; }

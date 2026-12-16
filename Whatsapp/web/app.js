@@ -1113,7 +1113,8 @@ function irAlFinal() {
 let cargandoAnteriores = false
 $('#messages').addEventListener('scroll', () => {
   const box = $('#messages')
-  cerrarMenu()
+  // El menú de la pulsación larga (celular) queda: tapa la lista, y si entra un mensaje no se cierra solo.
+  if (!$('#menuMsg').classList.contains('foco')) cerrarMenu()
   state.pegadoAbajo = !state.recorte && box.scrollHeight - box.scrollTop - box.clientHeight < 80
   if (state.pegadoAbajo) state.nuevosAbajo = 0
   actualizarBajar()
@@ -2609,7 +2610,7 @@ function abrirMenuChat(id, ancla) {
 function cerrarMenu() {
   $('#focoFondo')?.remove()
   if ($('#menuMsg')?.classList.contains('foco')) getSelection()?.removeAllRanges()
-  $('#menuMsg')?.classList.remove('foco', 'barra-android')
+  $('#menuMsg')?.classList.remove('foco', 'barra-android', 'ver-mas')
   for (const sel of ['#menuMsg', '#menuChat']) {
     const menu = $(sel)
     if (menu && !menu.hidden) menu.hidden = true
@@ -4478,6 +4479,14 @@ document.addEventListener('click', async (e) => {
     case 'btn-rapidas': abrirMenuRapidas(t); break
     case 'btn-catalogo': abrirMenuCatalogo(t); break
     case 'cerrar-foco': cerrarMenu(); break
+    case 'menu-mas': {
+      // "Más…": se ve el resto de las opciones en el mismo lugar, sin salirse de la pantalla.
+      const menu = $('#menuMsg')
+      menu.classList.add('ver-mas')
+      const r = menu.getBoundingClientRect()
+      if (r.bottom > innerHeight - 8) menu.style.top = `${Math.max(8, innerHeight - 8 - r.height)}px`
+      break
+    }
     // Desde el menú del + en el celular: se abren en el mismo lugar, sobre la barra.
     case 'adj-rapidas': abrirMenuRapidas($('[data-act="adjuntar"]')); break
     case 'adj-catalogo-menu': abrirMenuCatalogo($('[data-act="adjuntar"]')); break
@@ -4890,7 +4899,11 @@ function enfocarMensaje(burbuja) {
   copia.removeAttribute('data-id')
   copia.inert = true
   copia.classList.add('msg-foco')
-  fondo.append(copia)
+  // Dentro de una .msg-list, para que la copia tenga el mismo tamaño de letra y la hora en su lugar.
+  const lista = document.createElement('div')
+  lista.className = 'msg-list foco-lista'
+  lista.append(copia)
+  fondo.append(lista)
   document.body.append(fondo)
   menu.classList.add('foco')
 
@@ -4921,21 +4934,52 @@ function enfocarMensaje(burbuja) {
     return
   }
 
+  // iPhone: arriba lo de todos los días y el resto en "Más…", como el menú de WhatsApp.
+  const items = [...menu.querySelectorAll(':scope > .item')]
+  const principal = (b) => b.tagName === 'A' || ['responder', 'reenviar', 'copiar', 'eliminar-msg'].includes(b.dataset.act)
+  const extras = items.filter((b) => !principal(b))
+  if (extras.length > 1) {
+    extras.forEach((b) => b.classList.add('item-mas'))
+    const eliminar = menu.querySelector('[data-act="eliminar-msg"]')
+    if (eliminar) menu.append(eliminar)
+    menu.insertAdjacentHTML('beforeend', `<hr class="mas-sep"><button class="item" role="menuitem" data-act="menu-mas">${ic('more')}Más…</button>`)
+  }
+
   const altoReac = reac?.offsetHeight || 0
   const altoMenu = menu.offsetHeight
-  const altoMsg = Math.min(r.height, innerHeight * 0.4)
+  const izqReacDe = () => encuadrar(reac.offsetWidth, mia ? r.right - reac.offsetWidth : r.left)
+
+  // Mensaje largo que no entra entre las reacciones y el menú: como WhatsApp, el menú queda
+  // fijo abajo y las reacciones con el mensaje se deslizan para leerlo entero.
+  if (r.height > innerHeight - margen * 2 - altoReac - altoMenu - sep * 3) {
+    const scroll = document.createElement('div')
+    scroll.className = 'foco-scroll'
+    scroll.style.padding = `${margen}px 0 ${altoMenu + margen + sep}px`
+    if (reac) {
+      reac.style.marginLeft = `${izqReacDe()}px`
+      scroll.append(reac) // fuera del menú, para que se deslice con el mensaje
+    }
+    Object.assign(copia.style, { width: `${r.width}px`, marginLeft: `${r.left}px`, marginTop: `${sep}px` })
+    scroll.append(lista)
+    fondo.append(scroll)
+    fondo.classList.add('largo')
+    menu.style.left = `${encuadrar(menu.offsetWidth, mia ? r.right - menu.offsetWidth : r.left)}px`
+    menu.style.top = `${innerHeight - margen - altoMenu}px`
+    menu.style.bottom = ''
+    return
+  }
+  const altoMsg = r.height
   // El mensaje se corre lo justo para que entren las reacciones arriba y el menú abajo.
   let arriba = Math.min(r.top, innerHeight - margen - altoMenu - sep - altoMsg)
   arriba = Math.max(arriba, margen + altoReac + sep)
-  Object.assign(copia.style, { top: `${arriba}px`, left: `${r.left}px`, width: `${r.width}px`, maxHeight: `${altoMsg}px` })
+  Object.assign(copia.style, { top: `${arriba}px`, left: `${r.left}px`, width: `${r.width}px` })
 
   const izqMenu = encuadrar(menu.offsetWidth, mia ? r.right - menu.offsetWidth : r.left)
   menu.style.left = `${izqMenu}px`
   menu.style.top = `${arriba + altoMsg + sep}px`
   menu.style.bottom = ''
   if (reac) {
-    const izqReac = encuadrar(reac.offsetWidth, mia ? r.right - reac.offsetWidth : r.left)
-    reac.style.left = `${izqReac - izqMenu}px`
+    reac.style.left = `${izqReacDe() - izqMenu}px`
     reac.style.top = `${-(altoMsg + sep * 2 + altoReac)}px`
   }
 }
