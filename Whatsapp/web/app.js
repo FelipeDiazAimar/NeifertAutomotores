@@ -815,7 +815,7 @@ async function abrirChat(id) {
   state.sinLeerDesde = null
   cerrarMenu()
   detenerAudios()
-  $('#viewInbox').classList.add('open')
+  $('#viewInbox').classList.add('open', 'volvio') // volvio: al salir del chat la lista entra animada (no al cargar)
   marcarEnHistorial({ nfChat: true })
   $('#convEmpty').hidden = true
   for (const s of ['#convHead', '#messages', '#composer']) $(s).hidden = false
