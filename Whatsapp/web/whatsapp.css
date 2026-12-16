@@ -840,3 +840,11 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
   #menuAdjuntar { min-width: 62vw; }
   #menuAdjuntar .item { padding-top: 3vw; padding-bottom: 3vw; font-size: 4.2vw; }
 }
+
+/* Pulsación larga (celular): sin la lupa ni el menú de copiar del sistema; copiar está en el menú del mensaje. */
+@media (hover: none) and (max-width: 720px) {
+  #messages .msg, #chatList [data-chat] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  #menuMsg, #menuChat { min-width: 62vw; }
+  #menuMsg .item, #menuChat .item { padding-top: 3vw; padding-bottom: 3vw; font-size: 4.2vw; }
+  #menuMsg .reac-bar button { font-size: 6.4vw; }
+}

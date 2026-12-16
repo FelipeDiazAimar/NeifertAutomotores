@@ -2526,6 +2526,17 @@ function ubicarMenu(menu, ancla, alinearDerecha = false) {
   if (arriba + alto > innerHeight - 8) arriba = ancla.top - alto - 4
   menu.style.left = `${izquierda}px`
   menu.style.top = `${Math.max(8, arriba)}px`
+  menu.style.bottom = ''
+}
+
+/**
+ * Celular: los menús de la barra de escritura quedan pegados arriba de la barra (con "bottom").
+ * Con "top" quedaban flotando arriba cuando se cerraba el teclado y la pantalla crecía.
+ */
+function anclarSobreBarra(menu, boton) {
+  if (!matchMedia('(max-width: 720px)').matches) return
+  menu.style.top = 'auto'
+  menu.style.bottom = `${innerHeight - (boton.closest('.composer') || boton).getBoundingClientRect().top + 6}px`
 }
 
 /** Un click derecho se comporta como un botón de cero por cero en la punta del cursor. */
@@ -2888,6 +2899,7 @@ function abrirAdjuntar(boton) {
   cerrarMenu()
   menu.hidden = false
   ubicarMenu(menu, boton.getBoundingClientRect(), false)
+  anclarSobreBarra(menu, boton)
   boton.setAttribute('aria-expanded', 'true')
 }
 
@@ -3237,6 +3249,7 @@ function mostrarMenuChat(menu, boton) {
   if (abierto) return
   menu.hidden = false
   ubicarMenu(menu, boton.getBoundingClientRect(), false)
+  anclarSobreBarra(menu, boton)
   boton.setAttribute('aria-expanded', 'true')
 }
 
@@ -4086,6 +4099,7 @@ document.addEventListener('contextmenu', (e) => {
   const fila = e.target.closest('[data-chat]')
   if (!burbuja && !fila) return // fuera de la app queda el menú del navegador
   e.preventDefault()
+  if (toqueLargo || Date.now() < largoHasta) return // en el celular lo abre la pulsación larga
   if (burbuja) {
     const id = burbuja.dataset.id
     const m = state.mensajes.get(id)
@@ -4677,7 +4691,7 @@ document.addEventListener('pointerup', (e) => {
   toqueFila = null
   if (!toque || e.pointerType !== 'touch') return
   // Fue un deslizamiento (scroll) o una pulsación larga (menú del chat): no se abre.
-  if (Math.hypot(e.clientX - toque.x, e.clientY - toque.y) > 12 || Date.now() - toque.t > 550) return
+  if (Math.hypot(e.clientX - toque.x, e.clientY - toque.y) > 12 || Date.now() - toque.t > 550 || Date.now() < largoHasta) return
   abiertoPorToque = Date.now()
   document.activeElement?.blur?.()
   cerrarMenu()
@@ -4793,3 +4807,49 @@ $('#lightbox').addEventListener('pointerup', (e) => {
     }
   } else visorToque.ultimo = ahora
 })
+
+/*
+ * Celular: mantener apretado un mensaje abre sus opciones (reacciones, responder, copiar…) y
+ * mantener apretado un chat de la lista abre las del chat, como en WhatsApp de iPhone y Android.
+ * El iPhone no manda "contextmenu" con la pulsación larga, por eso se mide acá.
+ */
+let toqueLargo = null
+let largoHasta = 0
+document.addEventListener('pointerdown', (e) => {
+  clearTimeout(toqueLargo?.timer)
+  toqueLargo = null
+  if (e.pointerType !== 'touch' || seleccion.activa || e.target.closest('[data-act], [data-play], [data-seek], [data-ver], a, input, textarea')) return
+  const burbuja = e.target.closest('#messages .msg')
+  const fila = burbuja ? null : e.target.closest('#chatList [data-chat]')
+  if (!burbuja && !fila) return
+  const toque = { x: e.clientX, y: e.clientY }
+  toque.timer = setTimeout(() => {
+    toqueLargo = null
+    largoHasta = Date.now() + 800 // el click que llega al soltar no cierra el menú
+    navigator.vibrate?.(12)
+    document.activeElement?.blur?.()
+    if (burbuja) {
+      const m = state.mensajes.get(burbuja.dataset.id)
+      if (m && m.tipo !== 'desconocido') abrirMenu(m.id, burbuja.getBoundingClientRect(), burbuja.querySelector('[data-opciones]'))
+    } else if (!sinServidor()) abrirMenuChat(fila.dataset.chat, fila.getBoundingClientRect())
+  }, 480)
+  toqueLargo = toque
+}, { passive: true })
+document.addEventListener('pointermove', (e) => {
+  if (toqueLargo && Math.hypot(e.clientX - toqueLargo.x, e.clientY - toqueLargo.y) > 10) {
+    clearTimeout(toqueLargo.timer)
+    toqueLargo = null
+  }
+}, { passive: true })
+for (const tipo of ['pointerup', 'pointercancel']) {
+  document.addEventListener(tipo, () => {
+    clearTimeout(toqueLargo?.timer)
+    toqueLargo = null
+  }, { passive: true })
+}
+document.addEventListener('click', (e) => {
+  if (Date.now() < largoHasta && !e.target.closest('#menuMsg, #menuChat')) {
+    e.stopPropagation()
+    e.preventDefault()
+  }
+}, true)
