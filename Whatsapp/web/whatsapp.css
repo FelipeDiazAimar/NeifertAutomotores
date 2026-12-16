@@ -921,3 +921,16 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
   .composer .icon-btn, .composer .send, .lb-atras, .lb-bajar { transition: transform 0.12s; }
   .composer .icon-btn:active, .composer .send:active { transform: scale(0.88); }
 }
+
+/* Interruptor de notificaciones del menú "•••" (como los ajustes del celular). */
+#telAvisos { display: flex; align-items: center; justify-content: space-between; gap: 4vw; }
+.tel-switch { flex: none; position: relative; width: 11vw; max-width: 46px; height: 6.6vw; max-height: 28px; border-radius: 99px; background: var(--field, #8884); transition: background 0.2s; }
+.tel-switch::after { content: ''; position: absolute; top: 0.5vw; left: 0.5vw; width: 5.6vw; max-width: 24px; height: 5.6vw; max-height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 0.2s; }
+#telAvisos[aria-checked='true'] .tel-switch { background: #25d366; }
+#telAvisos[aria-checked='true'] .tel-switch::after { transform: translateX(calc(min(11vw, 46px) - min(5.6vw, 24px) - 1vw)); }
+
+/* Celular: la pulsación larga no selecciona texto (ni en el mensaje, ni en los menús que se
+   abren debajo del dedo). Copiar se hace con "Copiar texto". Los campos de texto siguen normales. */
+@media (hover: none) and (max-width: 720px) {
+  #focoFondo, .menu-msg, .tel-menu, #chatList, #messages, .conv-head, .list-head { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}

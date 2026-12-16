@@ -6,6 +6,7 @@ import { tokenActual } from '@/crm/services/usuarios.service'
 import { useCrmPerfil } from '@/crm/hooks/useCrmPerfil'
 import { useUiStore } from '@/store/useUiStore'
 import { APP_INSTALADA, instalarApp, useSoloWhatsapp } from '@/crm/lib/appInstalada'
+import { avisosActivos, cambiarAvisos } from '@/crm/lib/avisosWhatsapp'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 
 // Dirección del servidor de WhatsApp.
@@ -400,7 +401,7 @@ export default function WhatsappPage() {
 
   // Modo teléfono: el panel muestra su botón "•••" (con "Volver al CRM") y va directo a los chats.
   useEffect(() => {
-    if (listo) enviar({ tipo: 'nf-wa:modo-tel', activo: soloWhatsapp, instalada: APP_INSTALADA })
+    if (listo) enviar({ tipo: 'nf-wa:modo-tel', activo: soloWhatsapp, instalada: APP_INSTALADA, avisos: avisosActivos() })
   }, [listo, soloWhatsapp, enviar])
 
   // iPhone: con el teclado abierto Safari no achica la página (100dvh sigue igual) y deja un
@@ -426,6 +427,11 @@ export default function WhatsappPage() {
   useEffect(() => {
     if (telPedido) pedidoChat.current = { telefono: telPedido, texto: textoPedido || '' }
   }, [telPedido, textoPedido])
+  // Tocaron una notificación de un mensaje (/crm/whatsapp?chat=<id>): se abre ese chat.
+  const chatPedido = params.get('chat')
+  useEffect(() => {
+    if (chatPedido) pedidoChat.current = { chatId: chatPedido }
+  }, [chatPedido])
   useEffect(() => {
     if (!listo || !estado?.hayLinea || !pedidoChat.current) return
     enviar({ tipo: 'nf-wa:chat', ...pedidoChat.current })
@@ -451,6 +457,9 @@ export default function WhatsappPage() {
         if (!(await instalarApp())) enviar({ tipo: 'nf-wa:instalar-ayuda' })
       } else if (tipo === 'nf-wa:salir-modo-tel') {
         setModoTelefono(false)
+      } else if (tipo === 'nf-wa:avisos') {
+        // Interruptor de notificaciones del menú "•••": el permiso y la suscripción son del CRM.
+        enviar({ tipo: 'nf-wa:avisos-estado', ...(await cambiarAvisos(!!e.data.activar)) })
       } else if (tipo === 'nf-wa:estado') {
         setEstado(e.data)
       } else if (tipo === 'nf-wa:abrir' && typeof e.data.ruta === 'string' && /^\/crm\//.test(e.data.ruta)) {

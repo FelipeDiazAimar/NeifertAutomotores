@@ -16,11 +16,12 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',
-      icon: ICONO,
+      icon: data.icon || ICONO,
       badge: ICONO,
       // Windows/Chrome descartan en silencio las notificaciones sin interacción
       // si hay "no molestar"; esta queda en pantalla hasta que se la toque.
-      requireInteraction: true,
+      // Los mensajes del WhatsApp (fija: false) se van solos, como en el celular.
+      requireInteraction: data.fija !== false,
       tag: data.tag || 'neifert-alerta',
       renotify: true,
       data: { url: data.url || '/crm/alertas' },

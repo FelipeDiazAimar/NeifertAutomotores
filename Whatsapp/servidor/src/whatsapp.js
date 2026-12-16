@@ -52,10 +52,11 @@ import {
   numeroEnArchivos,
   numeroLinea,
 } from './config.js'
-import { emitir, log } from './eventos.js'
+import { emitir, log, ocupanteDe } from './eventos.js'
 import { alertar, resolver, vigilar } from './vigia.js'
 import { mismoNumero } from './telefono.js'
 import { altaAutomatica } from './crm.js'
+import { armarAviso, avisarMensajeNuevo } from './avisosPush.js'
 import { armarNegocio } from './negocioBot.js'
 import { renovarConexiones } from './nube.js'
 import { extensionDe } from './tipos.js'
@@ -109,6 +110,7 @@ import {
   setFijado,
   setMeta,
   setSilenciado,
+  silenciadoActivo,
   silenciadoDe,
   recibioDespuesDe,
   vistaChat,
@@ -1135,6 +1137,9 @@ async function procesarEntrante(m, tipoUpsert, origen = 'vivo') {
     }
     // Igual que el celular: si la cuenta tiene activado "desarchivar al recibir mensajes", el chat vuelve a la lista.
     if (estaArchivado(chatId) && desarchivaAlRecibir()) setArchivado(chatId, false)
+    // Notificación en el celular de los empleados (menos a quien ya tiene el chat abierto).
+    const aviso = armarAviso({ mensaje: guardado, nombreChat: nombreDe(chatId), grupo, silenciado: silenciadoActivo(silenciadoDe(chatId)) })
+    if (aviso) avisarMensajeNuevo({ chatId, aviso, excluirUsuario: ocupanteDe(chatId, null)?.id, log })
   }
 
   // 'liberado': se borró para no pasar el tope de R2 (ver liberarEspacio); no se vuelve a bajar solo.

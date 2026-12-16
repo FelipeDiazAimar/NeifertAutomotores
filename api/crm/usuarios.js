@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { emailDeUsuario } from '../../src/crm/lib/authEmail.js'
 import { handleCheckAlertas } from './check-alertas.js'
 import { handleWhatsappLectura, historialRespaldos } from '../../src/server/whatsappLectura.js'
+import { avisoDelServidor, marcarDispositivo } from '../../src/server/avisosWhatsapp.js'
 
 /** Serverless — alta de usuario, reset de contraseña, suscripción a push y
  *  email propio del CRM nuevo. `push_subscribe` y `guardar_mi_email` las puede
@@ -16,6 +17,9 @@ import { handleWhatsappLectura, historialRespaldos } from '../../src/server/what
  *      | { accion: 'reset_password', id, password }
  *      | { accion: 'respaldos_whatsapp' } (admin/dueno: historial de respaldos del WhatsApp)
  *      | { accion: 'push_subscribe', endpoint, p256dh, auth }
+ *      | { accion: 'push_whatsapp', endpoint, activo } (avisos del WhatsApp en este dispositivo)
+ *      | { accion: 'wa_notificar', chatId, titulo, texto, excluirUsuario? } (lo llama el
+ *        servidor de WhatsApp con la clave de servicio, no un usuario)
  *      | { accion: 'guardar_mi_email', email }
  *      | { accion: 'disparar_alertas' } (solo admin/dueno: corre la revisión
  *        de alertas como si la hubiera llamado el cron — para probar a mano
@@ -55,6 +59,10 @@ export async function handleUsuarios(req, res, { env = process.env, deps = {} } 
         auth: { persistSession: false, autoRefreshToken: false },
       }))
 
+  const body = req.body || {}
+  const aviso = await avisoDelServidor({ body, token, serviceKey, admin: makeAdmin(), deps })
+  if (aviso) return res.status(aviso.status).json(aviso.json)
+
   const anon = makeAnon()
   const { data: authData, error: authErr } = await anon.auth.getUser(token)
   const uid = authData?.user?.id
@@ -62,7 +70,9 @@ export async function handleUsuarios(req, res, { env = process.env, deps = {} } 
     return res.status(401).json({ ok: false, error: 'Sesión inválida' })
 
   const admin = makeAdmin()
-  const body = req.body || {}
+
+  const marca = await marcarDispositivo({ body, uid, admin })
+  if (marca) return res.status(marca.status).json(marca.json)
 
   // push_subscribe: cualquier usuario logueado se suscribe a sí mismo, no
   // requiere ser admin/dueno.

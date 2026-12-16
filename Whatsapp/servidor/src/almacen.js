@@ -247,7 +247,7 @@ export function setFoto(jid, tiene) {
 }
 
 /** WhatsApp manda el fin del silencio en segundos o milisegundos; -1 es "siempre". */
-function silenciadoActivo(hasta) {
+export function silenciadoActivo(hasta) {
   if (!hasta) return false
   if (hasta < 0) return true
   return (hasta < 1e12 ? hasta * 1000 : hasta) > Date.now()

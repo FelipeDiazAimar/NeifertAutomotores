@@ -1633,6 +1633,7 @@ window.addEventListener('message', async (e) => {
     document.documentElement.classList.toggle('modo-tel', activo)
     $('.tel-barra').hidden = !activo
     $('#telInstalar').hidden = !!e.data.instalada
+    $('#telAvisos').setAttribute('aria-checked', String(!!e.data.avisos))
     if (activo && state.conn.conexion === 'conectado') setView('inbox')
   } else if (tipo === 'nf-wa:instalar-ayuda' && (await delCrm(e))) {
     toast(SISTEMA === 'ios'
@@ -1640,7 +1641,17 @@ window.addEventListener('message', async (e) => {
       : 'Para dejarlo en el inicio: abrí el menú ⋮ del navegador y elegí "Agregar a la pantalla principal".', 9000)
   } else if (tipo === 'nf-wa:vista' && (await delCrm(e))) {
     if (e.data.vista === 'inbox' || e.data.vista === 'connect') setView(e.data.vista)
+  } else if (tipo === 'nf-wa:avisos-estado' && (await delCrm(e))) {
+    $('#telAvisos').setAttribute('aria-checked', String(!!e.data.activo))
+    if (e.data.error) toast(e.data.error, 9000)
+    else toast(e.data.activo ? 'Notificaciones activadas en este celular.' : 'Notificaciones desactivadas en este celular.')
   } else if (tipo === 'nf-wa:chat' && (await delCrm(e))) {
+    // Tocaron la notificación de un mensaje: se abre ese chat.
+    if (e.data.chatId) {
+      const id = String(e.data.chatId)
+      if (state.chats.has(id)) abrirChat(id)
+      return
+    }
     // Un botón de WhatsApp del CRM: abre el chat con ese número y deja el mensaje escrito.
     escribirleA(String(e.data.telefono || ''), String(e.data.texto || ''))
   } else if (tipo === 'nf-wa:actualizar' && (await delCrm(e))) {
@@ -2597,6 +2608,7 @@ function abrirMenuChat(id, ancla) {
 
 function cerrarMenu() {
   $('#focoFondo')?.remove()
+  if ($('#menuMsg')?.classList.contains('foco')) getSelection()?.removeAllRanges()
   $('#menuMsg')?.classList.remove('foco', 'barra-android')
   for (const sel of ['#menuMsg', '#menuChat']) {
     const menu = $(sel)
@@ -4669,6 +4681,7 @@ $('#telMas').addEventListener('click', (e) => {
 })
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-act="salir-modo-tel"]')) avisarAlCrm({ tipo: 'nf-wa:salir-modo-tel' })
+  if (e.target.closest('[data-act="avisos-tel"]')) avisarAlCrm({ tipo: 'nf-wa:avisos', activar: $('#telAvisos').getAttribute('aria-checked') !== 'true' })
   if (e.target.closest('[data-act="instalar-app"]')) avisarAlCrm({ tipo: 'nf-wa:instalar' })
   if (!$('#telMenu').hidden) {
     $('#telMenu').hidden = true
@@ -4829,6 +4842,7 @@ document.addEventListener('pointerdown', (e) => {
   toque.timer = setTimeout(() => {
     toqueLargo = null
     largoHasta = Date.now() + 800 // el click que llega al soltar no cierra el menú
+    getSelection()?.removeAllRanges() // iPhone: que la pulsación no deje una palabra marcada
     navigator.vibrate?.(12)
     document.activeElement?.blur?.()
     if (burbuja) {
