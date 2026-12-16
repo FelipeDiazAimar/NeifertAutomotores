@@ -968,3 +968,5 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 }
 #menuMsg.barra-android .mas-lista .item { font-size: 4.2vw; gap: 3vw; padding: 3.2vw 4.5vw; justify-content: flex-start; width: 100%; }
 #menuMsg.barra-android .mas-lista .item svg.i { width: 5vw; height: 5vw; }
+/* El arrastre para cerrar lo maneja el panel: el fondo no desplaza la página de atrás. */
+#focoFondo:not(.largo) { touch-action: none; }

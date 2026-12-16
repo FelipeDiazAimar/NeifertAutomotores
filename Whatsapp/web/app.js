@@ -2613,6 +2613,7 @@ function abrirMenuChat(id, ancla) {
 
 function cerrarMenu() {
   $('#focoFondo')?.remove()
+  $('#menuMsg') && Object.assign($('#menuMsg').style, { transform: '', transition: '' })
   if ($('#menuMsg')?.classList.contains('foco')) getSelection()?.removeAllRanges()
   $('#menuMsg')?.classList.remove('foco', 'barra-android', 'ver-mas')
   for (const sel of ['#menuMsg', '#menuChat']) {
@@ -5022,3 +5023,52 @@ function enfocarMensaje(burbuja) {
     reac.style.top = `${-(altoMsg + sep * 2 + altoReac)}px`
   }
 }
+
+/*
+ * Pulsación larga abierta (iPhone): arrastrar el mensaje para arriba o para abajo lo cierra,
+ * como WhatsApp. Si el mensaje es largo, primero se desliza; se cierra al tirar más allá del
+ * principio o del final. Va con eventos de toque porque mientras se desliza el navegador
+ * corta los de puntero.
+ */
+let arrastreFoco = null
+const CIERRE_ARRASTRE = 70
+function moverFoco(px) {
+  const fondo = $('#focoFondo')
+  if (!fondo) return
+  const transform = px ? `translateY(${px}px)` : ''
+  for (const el of [fondo.querySelector('.foco-lista'), $('#menuMsg')]) {
+    if (!el) continue
+    el.style.transition = px ? 'none' : 'transform 0.2s ease-out'
+    el.style.transform = transform
+  }
+}
+document.addEventListener('touchstart', (e) => {
+  arrastreFoco = null
+  const fondo = e.target.closest?.('#focoFondo')
+  if (!fondo || fondo.classList.contains('android') || e.target.closest('.reac-bar')) return
+  arrastreFoco = { y: e.touches[0].clientY, scroll: fondo.querySelector('.foco-scroll'), tirado: 0 }
+}, { passive: true })
+document.addEventListener('touchmove', (e) => {
+  if (!arrastreFoco) return
+  const dy = e.touches[0].clientY - arrastreFoco.y
+  const sc = arrastreFoco.scroll
+  let tirado = dy
+  if (sc) {
+    const arriba = sc.scrollTop <= 0
+    const abajo = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1
+    // Mensaje largo: mientras haya para leer, se desliza normal.
+    tirado = (arriba && dy > 0) || (abajo && dy < 0) ? dy : 0
+    if (!tirado) arrastreFoco.y = e.touches[0].clientY
+  }
+  arrastreFoco.tirado = tirado
+  moverFoco(tirado * 0.6)
+}, { passive: true })
+document.addEventListener('touchend', () => {
+  const a = arrastreFoco
+  arrastreFoco = null
+  if (!a) return
+  if (Math.abs(a.tirado) > CIERRE_ARRASTRE) {
+    largoHasta = Date.now() + 400 // el toque que termina el arrastre no abre nada de abajo
+    cerrarMenu()
+  } else moverFoco(0)
+}, { passive: true })
