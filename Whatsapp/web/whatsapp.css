@@ -939,7 +939,7 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 .menu-msg.foco .item-mas, .menu-msg .mas-sep { display: none; }
 .menu-msg.foco .mas-sep { display: block; margin: 1vw 4vw; border: 0; border-top: 1px solid var(--line); }
 .menu-msg.foco.ver-mas .item-mas { display: flex; }
-.menu-msg.foco.ver-mas > .item:not(.item-mas), .menu-msg.foco.ver-mas .mas-sep { display: none; }
+.menu-msg.foco.ver-mas:not(.barra-android) > .item:not(.item-mas), .menu-msg.foco.ver-mas .mas-sep { display: none; }
 .menu-msg.foco [data-act="eliminar-msg"] { color: var(--red, #e5484d); }
 /* Mensaje que no entra entero: se desvanece abajo en lugar de cortarse en seco. */
 #focoFondo .msg-foco.recortado { -webkit-mask-image: linear-gradient(#000 85%, transparent); mask-image: linear-gradient(#000 85%, transparent); }
@@ -953,3 +953,18 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
   box-shadow: 0 12px 30px -12px var(--shadow); animation: nf-crece 0.2s ease-out; transform-origin: center right;
 }
 #focoFondo .foco-scroll .reac-bar button { width: 11vw; height: 11vw; font-size: 7vw; display: grid; place-items: center; border-radius: 99px; }
+
+/* "+" de las reacciones: cualquier emoji. */
+.menu-msg .reac-bar .reac-mas { color: var(--ink-3); }
+.menu-msg .reac-bar .reac-mas svg.i { width: 60%; height: 60%; }
+
+/* Android: solo íconos en la barra (con más peso que las reglas del celular) y ⋮ con el resto. */
+#menuMsg.barra-android > .item { font-size: 0; padding: 3.4vw 2.6vw; }
+#menuMsg.barra-android .mas-lista { display: none; }
+#menuMsg.barra-android.ver-mas .mas-lista {
+  display: flex; flex-direction: column; position: absolute; top: calc(100% + 1vw); right: 2vw; min-width: 52vw;
+  padding: 1.5vw 0; border-radius: 2vw; background: var(--popover); box-shadow: 0 12px 30px -12px var(--shadow);
+  animation: nf-crece 0.15s ease-out; transform-origin: top right;
+}
+#menuMsg.barra-android .mas-lista .item { font-size: 4.2vw; gap: 3vw; padding: 3.2vw 4.5vw; justify-content: flex-start; width: 100%; }
+#menuMsg.barra-android .mas-lista .item svg.i { width: 5vw; height: 5vw; }

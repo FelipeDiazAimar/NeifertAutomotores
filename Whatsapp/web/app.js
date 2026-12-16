@@ -2502,7 +2502,11 @@ function abrirEmojis(boton) {
   boton.setAttribute('aria-expanded', 'true')
 }
 
+// "+" de las reacciones: el panel de emojis reacciona a este mensaje en vez de escribir.
+let reaccionPara = null
+
 function cerrarEmojis() {
+  reaccionPara = null
   const panel = $('#emojiPanel')
   if (panel.hidden) return
   panel.hidden = true
@@ -2564,7 +2568,7 @@ function abrirMenu(id, ancla, boton = null) {
   // Sin servidor (solo lectura) quedan las opciones que no cambian nada: copiar, bajar, ver.
   const lectura = sinServidor() || !!m.sofia // lo de Sofía no se responde, reenvía, reacciona ni elimina
   menu.innerHTML = `
-    ${lectura ? '' : `<div class="reac-bar">${REACCIONES.map((e) => `<button data-reaccionar="${e}" aria-pressed="${mia === e}" aria-label="Reaccionar con ${e}">${e}</button>`).join('')}</div>
+    ${lectura ? '' : `<div class="reac-bar">${REACCIONES.map((e) => `<button data-reaccionar="${e}" aria-pressed="${mia === e}" aria-label="Reaccionar con ${e}">${e}</button>`).join('')}<button class="reac-mas" data-act="reaccion-mas" aria-label="Reaccionar con otro emoji"${mia && !REACCIONES.includes(mia) ? ` aria-pressed="true">${mia}` : `>${ic('plus')}`}</button></div>
     <button class="item" role="menuitem" data-act="responder">${ic('reply')}Responder</button>
     <button class="item" role="menuitem" data-act="reenviar">${ic('send')}Reenviar</button>
     <button class="item" role="menuitem" data-act="seleccionar">${ic('check')}Seleccionar mensajes</button>`}
@@ -4144,6 +4148,11 @@ document.addEventListener('click', async (e) => {
   if (!e.target.closest('#menuAdjuntar, [data-act="adjuntar"]')) cerrarAdjuntar()
   if (!e.target.closest('#menuRapidas, #menuCatalogo, [data-act="btn-rapidas"], [data-act="btn-catalogo"]')) cerrarMenusChat()
   const emo = e.target.closest('[data-emoji]')
+  if (emo && reaccionPara) {
+    const id = reaccionPara
+    cerrarEmojis()
+    return reaccionar(id, emo.dataset.emoji)
+  }
   if (emo) return ponerEmoji(emo.dataset.emoji)
   const t = e.target.closest('[data-chat],[data-filter],[data-play],[data-seek],[data-ver],[data-view],[data-act],[data-pref],[data-descargar],[data-opciones],[data-reaccionar],[data-cita],[data-velocidad],[data-revelar],[data-chat-act],[data-persona],[data-info-tab],[data-res],[data-fwd],[data-bajar],[data-salida-act],[data-mencion],[data-contacto-fila],[data-producto],[data-rapida],[data-rapida-editar],[data-rapida-borrar],[data-escribirle],[data-catalogo-enviar],[data-copiar]')
   if (!t) {
@@ -4479,9 +4488,20 @@ document.addEventListener('click', async (e) => {
     case 'btn-rapidas': abrirMenuRapidas(t); break
     case 'btn-catalogo': abrirMenuCatalogo(t); break
     case 'cerrar-foco': cerrarMenu(); break
+    case 'reaccion-mas': {
+      const id = $('#menuMsg').dataset.msg
+      cerrarMenu()
+      abrirEmojis($('#composer') || t)
+      reaccionPara = id
+      break
+    }
     case 'menu-mas': {
       // "Más…": se ve el resto de las opciones en el mismo lugar, sin salirse de la pantalla.
       const menu = $('#menuMsg')
+      if (menu.classList.contains('barra-android')) {
+        menu.classList.toggle('ver-mas')
+        break
+      }
       menu.classList.add('ver-mas')
       const r = menu.getBoundingClientRect()
       if (r.bottom > innerHeight - 8) menu.style.top = `${Math.max(8, innerHeight - 8 - r.height)}px`
@@ -4922,6 +4942,25 @@ function enfocarMensaje(burbuja) {
     fondo.prepend(marca)
     Object.assign(copia.style, { top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px` })
     menu.classList.add('barra-android')
+    // Como WhatsApp de Android: responder, destacar, eliminar, copiar y reenviar como íconos; el resto en ⋮.
+    const orden = ['responder', 'destacar', 'eliminar-msg', 'copiar', 'reenviar']
+    const barra = [...menu.querySelectorAll(':scope > .item')]
+    for (const act of orden) {
+      const b = barra.find((x) => x.dataset.act === act)
+      if (b) {
+        b.title = b.textContent.trim()
+        b.setAttribute('aria-label', b.title)
+        menu.append(b)
+      }
+    }
+    const resto = barra.filter((b) => !orden.includes(b.dataset.act))
+    if (resto.length) {
+      const lista = document.createElement('div')
+      lista.className = 'mas-lista'
+      lista.append(...resto)
+      menu.insertAdjacentHTML('beforeend', `<button class="item" role="menuitem" data-act="menu-mas" aria-label="Más opciones">${ic('kebab')}</button>`)
+      menu.append(lista)
+    }
     menu.insertAdjacentHTML('afterbegin', `<button class="item cerrar-foco" role="menuitem" data-act="cerrar-foco" aria-label="Cerrar">${ic('back')}</button>`)
     Object.assign(menu.style, { left: '0px', top: '0px', bottom: '' })
     if (reac) {
