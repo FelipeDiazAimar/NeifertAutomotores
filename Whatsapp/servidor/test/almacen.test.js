@@ -120,3 +120,13 @@ describe('archivados y el id de las marcas de WhatsApp', () => {
     expect(a.chatsArchivados()).not.toContain(JID)
   })
 })
+
+describe('fotos de perfil', () => {
+  it('marca como hd las bajadas en tamaño completo (las viejas sin hd se vuelven a bajar)', () => {
+    const jid = '5493406000099@s.whatsapp.net'
+    a.setFoto(jid, true)
+    expect(a.infoFoto(jid)).toMatchObject({ tiene: true, hd: true })
+    a.setFoto(jid, false)
+    expect(a.infoFoto(jid).hd).toBe(false)
+  })
+})

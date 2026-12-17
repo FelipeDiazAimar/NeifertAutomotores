@@ -774,6 +774,7 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 .tel-mas { width: clamp(36px, 10vw, 42px); height: clamp(36px, 10vw, 42px); border-radius: 999px; display: grid; place-items: center; font-size: clamp(11px, 3.2vw, 13px); letter-spacing: 1px; color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .tel-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; min-width: 52vw; padding: 6px 0; border-radius: 14px; background: var(--solid); border: 1px solid var(--line); box-shadow: 0 18px 40px -16px var(--shadow); }
 .tel-menu[hidden], .tel-menu button[hidden] { display: none; }
+.tel-menu .tel-salir { color: var(--red, #e5484d); border-top: 1px solid var(--line); }
 .tel-menu button { display: block; width: 100%; padding: 3vw 4.5vw; text-align: left; font-size: clamp(15px, 4.2vw, 17px); color: var(--ink); }
 /* Sin env(safe-area-inset-top) acá: el iPhone se lo da también al panel (adentro del CRM) y el
    CRM ya deja ese espacio; sumado quedaba un hueco grande arriba. */
@@ -882,14 +883,23 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
    Pulsación larga: el fondo se desenfoca de a poco, las reacciones aparecen una tras otra
    y el menú crece desde el mensaje. Los menús de la barra aparecen con un zoom corto. */
 @keyframes nf-entra-der { from { transform: translateX(100%); } to { transform: none; } }
-@keyframes nf-entra-izq { from { transform: translateX(-28%); opacity: 0.6; } to { transform: none; opacity: 1; } }
+@keyframes nf-sale-der { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes nf-lista-sale { from { transform: none; filter: none; } to { transform: translateX(-28%); filter: brightness(0.7); } }
+@keyframes nf-lista-vuelve { from { transform: translateX(-28%); filter: brightness(0.7); } to { transform: none; filter: none; } }
 @keyframes nf-aparece { from { opacity: 0; } to { opacity: 1; } }
 @keyframes nf-crece { from { opacity: 0; transform: scale(0.86); } to { opacity: 1; transform: none; } }
 @keyframes nf-pop { 0% { opacity: 0; transform: scale(0.3); } 70% { transform: scale(1.15); } 100% { opacity: 1; transform: none; } }
 
 @media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
-  .inbox.open .conv-pane { animation: nf-entra-der 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .inbox.volvio:not(.open) .list-pane { animation: nf-entra-izq 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  /* Como el iPhone: el chat entra por encima desde la derecha y la lista se corre un poco a la
+     izquierda y se oscurece; al volver, al revés. Los dos paneles comparten la celda. */
+  .inbox > .list-pane, .inbox > .conv-pane { grid-area: 1 / 1; }
+  .inbox.entrando .list-pane, .inbox.saliendo .conv-pane { display: flex; }
+  .inbox.entrando .conv-pane, .inbox.saliendo .conv-pane { z-index: 2; box-shadow: -8px 0 24px -12px rgba(0, 0, 0, 0.5); }
+  .inbox.entrando .conv-pane { animation: nf-entra-der 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .inbox.entrando .list-pane { animation: nf-lista-sale 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+  .inbox.saliendo .conv-pane { animation: nf-sale-der 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; pointer-events: none; }
+  .inbox.saliendo .list-pane { animation: nf-lista-vuelve 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .inbox, .conv-pane { overflow: hidden; }
 
   #focoFondo { animation: nf-aparece 0.18s ease-out; }
@@ -970,3 +980,236 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 #menuMsg.barra-android .mas-lista .item svg.i { width: 5vw; height: 5vw; }
 /* El arrastre para cerrar lo maneja el panel: el fondo no desplaza la página de atrás. */
 #focoFondo:not(.largo) { touch-action: none; }
+
+/* Emojis en el celular: abajo, en el lugar del teclado (como WhatsApp). La barra de escribir
+   queda arriba del panel; ⌫ borra sin abrir el teclado. */
+@media (max-width: 720px) {
+  .emoji-panel.abajo {
+    left: 0; right: 0; top: auto; bottom: 0; width: 100vw; max-height: none; height: 42vh;
+    padding: 2vw 3vw 0; border-radius: 0; border: 0; border-top: 1px solid var(--line); box-shadow: none;
+    background: var(--solid, var(--popover)); overscroll-behavior: contain;
+  }
+  .conv-pane.con-emojis .composer { margin-bottom: 42vh; padding-bottom: 1.6vw; }
+  .emoji-panel.abajo .emo-grid { grid-template-columns: repeat(8, 1fr); gap: 0; }
+  .emoji-panel.abajo .emo-grid button { height: 11.5vw; font-size: 7.4vw; }
+  .emoji-panel.abajo .emo-grid button:hover { transform: none; background: none; }
+  .emoji-panel.abajo .emo-grid button:active { background: var(--hover); transform: scale(1.15); }
+  .emoji-panel.abajo h4 { font-size: 3.2vw; margin: 2vw 0 1vw; }
+  .emo-pie {
+    position: sticky; bottom: 0; display: flex; justify-content: flex-end; margin: 0 -3vw;
+    padding: 1.5vw 4vw calc(1.5vw + env(safe-area-inset-bottom)); background: inherit;
+    border-top: 1px solid var(--line);
+  }
+  .emo-pie button { font-size: 6vw; padding: 1vw 3vw; color: var(--ink-2); border-radius: 2vw; }
+  .emo-pie button:active { background: var(--hover); }
+}
+@keyframes nf-sube { from { transform: translateY(100%); } to { transform: none; } }
+@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
+  #emojiPanel.abajo:not([hidden]) { animation: nf-sube 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+
+/* ---------- Galería del celular: Archivos / Enlaces / Docs (como WhatsApp) ---------- */
+.gal-cab { display: flex; align-items: center; gap: 2vw; padding: 2vw 3vw; background: var(--solid); border-bottom: 1px solid var(--line); }
+.gal-tabs { flex: 1; display: flex; padding: 1vw; border-radius: 99px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.gal-tab { flex: 1; padding: 2vw 1vw; border-radius: 99px; font-size: clamp(14px, 4vw, 16px); font-weight: 500; color: var(--ink); transition: background-color 0.2s; }
+.gal-tab.on { background: color-mix(in srgb, var(--ink) 14%, transparent); font-weight: 600; }
+.gal-cuerpo { padding: 0 !important; }
+.gal-mes { padding: 4vw 4vw 2vw; font-size: clamp(14px, 4vw, 16px); font-weight: 600; color: var(--ink); background: var(--bg); }
+.gal-grilla { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+.gal-celda { position: relative; display: block; aspect-ratio: 1; overflow: hidden; background: var(--field); border-radius: 0; padding: 0; }
+.gal-celda img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gal-dur { position: absolute; left: 1.2vw; right: 1.2vw; bottom: 1vw; display: flex; align-items: center; justify-content: space-between; gap: 1vw; color: #fff; font-size: clamp(11px, 3.2vw, 13px); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+.gal-dur svg.i { width: 3.6vw; height: 3.6vw; }
+.gal-celda:not(.audio) .gal-dur { background: linear-gradient(transparent, rgba(0, 0, 0, 0.45)); left: 0; right: 0; bottom: 0; padding: 3vw 1.4vw 1vw; }
+.gal-celda.audio { display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 6%, var(--bg)); color: var(--ink); }
+.gal-celda.audio .gal-dur { color: var(--ink-2); text-shadow: none; }
+.gal-onda { display: flex; align-items: center; gap: 0.8vw; height: 9vw; }
+.gal-onda i { width: 0.7vw; border-radius: 1px; background: currentColor; }
+.gal-onda i:nth-child(odd) { height: 45%; } .gal-onda i:nth-child(3n) { height: 85%; } .gal-onda i:nth-child(4n) { height: 100%; } .gal-onda i:nth-child(5n) { height: 30%; }
+.gal-onda i { height: 60%; }
+.gal-bajar { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 10vw; height: 10vw; max-width: 44px; max-height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.55); color: #fff; }
+.gal-bajar svg.i { width: 5vw; height: 5vw; max-width: 22px; max-height: 22px; }
+.gal-bajar .spinner { width: 5vw; height: 5vw; border-color: rgba(255, 255, 255, 0.35); border-top-color: #fff; }
+.gal-bajar.chico { position: static; transform: none; flex: none; background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.gal-perdido { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); }
+.gal-pie { padding: 6vw 4vw calc(8vw + env(safe-area-inset-bottom)); text-align: center; color: var(--ink-2); font-size: clamp(14px, 4vw, 16px); }
+.gal-docs { display: flex; flex-direction: column; }
+.gal-doc { display: flex; align-items: center; gap: 3.5vw; padding: 3vw 4vw; color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--line); }
+.gal-doc-ico { flex: none; display: grid; place-items: center; width: 12vw; height: 15vw; max-width: 52px; max-height: 64px; border-radius: 1.5vw; background: color-mix(in srgb, var(--ink) 10%, transparent); font-size: clamp(10px, 2.8vw, 12px); font-weight: 700; color: var(--ink-2); }
+.gal-doc-datos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.6vw; }
+.gal-doc-datos b { font-size: clamp(15px, 4.4vw, 17px); font-weight: 500; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.gal-doc-datos span { font-size: clamp(13px, 3.6vw, 14px); color: var(--ink-3); }
+
+/* ---------- Encabezado de la lista como la app (modo teléfono) ----------
+   iPhone: barra fija arriba ("•••" y el "+" verde); "Chats" grande, el buscador y los filtros
+   se van con la lista (ver más abajo, "Título grande del iPhone").
+   Android: el "+" pasa a ser el botón flotante verde de abajo a la derecha. */
+@media (max-width: 720px) {
+  .modo-tel .list-tools .search { flex: 1; }
+  .android.modo-tel .new-chat {
+    position: fixed; right: 4.5vw; bottom: calc(5vw + env(safe-area-inset-bottom)); z-index: 30;
+    width: clamp(52px, 15vw, 60px); height: clamp(52px, 15vw, 60px); border-radius: 4.5vw;
+    box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.45);
+  }
+  .android.modo-tel .inbox.open .new-chat { display: none; }
+}
+.gal-titulo { display: none; }
+/* Android: barra con ← y el título, y debajo las pestañas subrayadas en verde (Material). */
+.android .gal-cab { flex-wrap: wrap; padding: 1vw 1vw 0; gap: 0; }
+.android .gal-titulo { display: block; flex: 1; font-size: clamp(17px, 5vw, 20px); font-weight: 500; padding-left: 2vw; }
+.android .gal-tabs { flex-basis: 100%; padding: 0; border-radius: 0; background: none; margin-top: 1vw; }
+.android .gal-tab { border-radius: 0; padding: 3.2vw 1vw; color: var(--ink-3); border-bottom: 3px solid transparent; }
+.android .gal-tab.on { background: none; color: var(--wa); border-bottom-color: var(--wa); }
+.android .gal-grilla { grid-template-columns: repeat(3, 1fr); }
+.android .gal-mes { text-transform: uppercase; font-size: clamp(12px, 3.4vw, 13px); color: var(--ink-3); font-weight: 500; }
+.ios .gal-mes { text-transform: none; letter-spacing: 0; }
+.gal-celda.audio .gal-bajar { top: 1.5vw; right: 1.5vw; left: auto; transform: none; width: 8vw; height: 8vw; }
+
+/* ---------- Ficha del contacto en el celular (como WhatsApp) ---------- */
+.info-acciones { display: none; }
+@media (max-width: 720px) {
+  .info-head { justify-content: center; position: relative; padding: 3vw 4vw; border-bottom: 0; }
+  .info-head b { font-size: clamp(16px, 4.6vw, 18px); font-weight: 600; }
+  .info-head .icon-btn { position: absolute; left: 3vw; }
+  .info-top { border-bottom: 0; padding: 6vw 4vw 4vw; }
+  .info-top .info-sub { color: var(--ink-3); }
+  .info-acciones { display: flex; justify-content: center; gap: 3vw; margin-top: 4vw; width: 100%; }
+  .info-acciones button {
+    flex: 0 1 30vw; display: flex; flex-direction: column; align-items: center; gap: 1.5vw; padding: 3.5vw 2vw;
+    border-radius: 3.5vw; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font-size: clamp(13px, 3.6vw, 15px);
+  }
+  .info-acciones svg.i { width: 6vw; height: 6vw; max-width: 26px; max-height: 26px; color: var(--wa); }
+  .info-acciones button:active { background: var(--hover); }
+  /* Bloques en tarjetas redondeadas sobre el fondo, como la ficha del iPhone. */
+  .ios .info-bloque { margin: 0 4vw 4vw; border: 0; border-radius: 3.5vw; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .ios .info-galeria.chica { grid-template-columns: repeat(3, 1fr); gap: 1vw; }
+  .android .info-acciones button { background: none; border: 1px solid var(--line); }
+}
+
+/* ---------- Título grande del iPhone (como WhatsApp) ----------
+   Arriba queda fija la barra con "•••" y "+". El "Chats" grande, el buscador y los filtros se
+   deslizan con la lista: el buscador se desvanece primero y, cuando "Chats" pasa debajo de la
+   barra, aparece el "Chats" chico en el centro. Al volver arriba se ve todo de nuevo. */
+.tel-top { display: none; }
+@media (max-width: 720px) {
+  .ios .list-pane { overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+  .ios .list-pane > .chat-list { flex: none; overflow: visible; }
+  .ios .tel-top {
+    display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 5;
+    min-height: clamp(48px, 14vw, 58px); padding: 1.5vw 4vw; background: var(--bg); transition: box-shadow 0.2s;
+  }
+  .ios .tel-top .tel-barra { order: 0; }
+  .ios .tel-top .tel-barra[hidden] { display: flex; visibility: hidden; }
+  .ios .tel-top .new-chat { width: clamp(36px, 10vw, 42px); height: clamp(36px, 10vw, 42px); }
+  .tel-top-titulo {
+    position: absolute; left: 22vw; right: 22vw; text-align: center; pointer-events: none;
+    font: 600 clamp(16px, 4.6vw, 18px)/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--ink);
+    opacity: 0; transform: translateY(30%); transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  .ios .list-pane.plegado .tel-top-titulo { opacity: 1; transform: none; }
+  .ios .list-pane.plegado .tel-top { box-shadow: 0 1px 0 var(--line); }
+  .ios.modo-tel .list-head { padding-top: 0; }
+  .ios .list-head .search { transform-origin: top center; will-change: opacity, transform; }
+}
+/* Barra de arriba del iPhone: sin línea; la lista se desvanece por debajo con degradado y
+   un poco de desenfoque (como WhatsApp en iOS). El margen negativo deja pasar la lista debajo. */
+@media (max-width: 720px) {
+  .ios .tel-top {
+    background: linear-gradient(to bottom, var(--bg) 0%, var(--bg) 45%, color-mix(in srgb, var(--bg) 70%, transparent) 75%, transparent 100%);
+    padding-bottom: 5vw; margin-bottom: -5vw;
+  }
+  .ios .tel-top::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    -webkit-mask-image: linear-gradient(#000 50%, transparent); mask-image: linear-gradient(#000 50%, transparent);
+  }
+  .ios .list-pane.plegado .tel-top { box-shadow: none; }
+  .ios .list-head { position: relative; z-index: 0; }
+  /* Lo mismo en la cabecera del chat y en la barra de escribir. */
+  .ios .conv-head { position: relative; z-index: 3; border-bottom: 0; }
+}
+@media (max-width: 720px) {
+  .info-galeria .play { inset: auto; left: 1.2vw; bottom: 1.2vw; width: auto; height: auto; background: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)); }
+  .info-galeria .play svg.i { width: 4.5vw; height: 4.5vw; }
+}
+/* Galería: sin viñetas ni la tarjeta de la ficha, y los meses sobre el mismo fondo. */
+.gal-docs { list-style: none; margin: 0; padding: 0; }
+.gal-docs > li { display: block; padding: 0; border: 0; gap: 0; }
+.gal-mes { background: none; margin: 0; }
+.gal-mes::first-letter { text-transform: uppercase; }
+@media (max-width: 720px) {
+  .ios .info-bloque.gal-cuerpo { margin: 0; border-radius: 0; background: none; }
+  .gal-cuerpo .info-archivos { padding: 0 4vw 4vw; }
+}
+.ios .info-bloque .gal-mes { font-size: clamp(15px, 4.2vw, 17px); font-weight: 600; color: var(--ink); text-transform: none; letter-spacing: 0; }
+
+/* ---------- Pulsación larga en un chat (como WhatsApp) ----------
+   iPhone: vista previa del chat que crece desde la fila, con el fondo desenfocado y el menú
+   debajo. Android: la fila marcada y la barra de íconos arriba. */
+#focoFondo.previa { touch-action: none; }
+.previa-chat {
+  position: fixed; z-index: 1; display: flex; flex-direction: column; overflow: hidden; border-radius: 4.5vw;
+  background: var(--doodle) 0 0 / 180px 180px repeat, var(--chat-ground); box-shadow: 0 18px 44px -14px rgba(0, 0, 0, 0.6);
+  transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.05), opacity 0.24s ease; will-change: transform;
+}
+.previa-chat.abierta { transform: none !important; }
+.previa-cab {
+  flex: none; padding: 2.6vw 4vw; text-align: center; font-size: clamp(13px, 3.8vw, 15px);
+  background: color-mix(in srgb, var(--solid) 80%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.previa-cuerpo { flex: 1; min-height: 0; overflow: hidden; padding: 2vw 2.5vw; display: flex; flex-direction: column; justify-content: flex-end; }
+.previa-lista { gap: 1.2vw; font-size: 0.86em; }
+.previa-lista .msg { max-width: 82%; }
+.previa-lista .opciones { display: none; }
+.previa-lista .media-img, .previa-lista .media-video, .previa-lista .doc, .previa-lista .voice { width: 52vw; }
+#focoFondo.previa.cerrando { animation: nf-desvanece 0.26s ease forwards; pointer-events: none; }
+@keyframes nf-desvanece { to { opacity: 0; } }
+
+/* Menú de la vista previa: tarjeta de vidrio con renglones grandes, "Silenciar" se abre en el lugar. */
+.menu-chat .sil-op { display: none; }
+.menu-chat.ver-sil .sil-op { display: flex; }
+.menu-chat.ver-sil:not(.barra-android) .sil-abrir { display: none; }
+@media (max-width: 720px) {
+  .menu-chat.previa {
+    width: 66vw; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1vw 0; border-radius: 4.5vw;
+    background: color-mix(in srgb, var(--popover) 82%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+    border: 0; box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.55);
+  }
+  .menu-chat.previa .menu-titulo { display: none; }
+  .menu-chat.previa .item { padding: 3vw 4.5vw; font-size: clamp(15px, 4.3vw, 17px); gap: 3.5vw; }
+  .menu-chat.previa .item svg.i { width: 5.2vw; height: 5.2vw; max-width: 22px; max-height: 22px; color: var(--ink); }
+  .menu-chat.previa .item + .item { border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
+}
+@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
+  .menu-chat.previa:not([hidden]) { animation: nf-crece 0.28s cubic-bezier(0.2, 0.9, 0.25, 1.05) backwards; animation-delay: 0.06s; transform-origin: top left; }
+}
+
+/* Android: fila marcada y barra de íconos arriba (como al mantener apretado un chat en Android). */
+#chatList .sel-android { background: color-mix(in srgb, #25d366 16%, transparent); }
+#chatList .sel-android .avatar { position: relative; overflow: visible; }
+#chatList .sel-android .avatar::after {
+  content: "✓"; position: absolute; right: -1vw; bottom: -1vw; width: 5.6vw; height: 5.6vw; max-width: 22px; max-height: 22px;
+  display: grid; place-items: center; border-radius: 50%; background: #25d366; color: #04130a; font-size: 3.4vw; font-weight: 700;
+  border: 2px solid var(--bg);
+}
+.menu-chat.foco.barra-android {
+  position: fixed; width: 100vw; min-width: 0; border-radius: 0; border: 0; padding: 0 1vw; padding-top: env(safe-area-inset-top);
+  display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; background: var(--bg); box-shadow: 0 1px 0 var(--line);
+  min-height: clamp(52px, 15vw, 60px);
+}
+.menu-chat.barra-android .menu-titulo { display: none; }
+.menu-chat.barra-android > .item { font-size: 0; gap: 0; padding: 3.4vw 3vw; flex: none; width: auto; }
+.menu-chat.barra-android > .item svg.i { width: 6vw; height: 6vw; max-width: 24px; max-height: 24px; color: var(--ink); }
+.menu-chat.barra-android .cerrar-foco { margin-right: 2vw; }
+.menu-chat.barra-android .sel-cuenta { margin-right: auto; font-size: clamp(18px, 5.4vw, 21px); font-weight: 500; }
+.menu-chat.barra-android .mas-lista { display: none; }
+.menu-chat.barra-android.ver-mas .mas-lista {
+  display: flex; flex-direction: column; position: absolute; top: calc(100% + 1vw); right: 2vw; min-width: 56vw;
+  padding: 1.5vw 0; border-radius: 2vw; background: var(--popover); box-shadow: 0 12px 30px -12px var(--shadow);
+  animation: nf-crece 0.15s ease-out; transform-origin: top right;
+}
+.menu-chat.barra-android .mas-lista .item { font-size: clamp(15px, 4.2vw, 17px); gap: 3vw; padding: 3.2vw 4.5vw; }
+.menu-chat.barra-android .mas-lista .item svg.i { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .menu-chat.foco.barra-android:not([hidden]) { animation: nf-aparece 0.15s ease-out; }
+}

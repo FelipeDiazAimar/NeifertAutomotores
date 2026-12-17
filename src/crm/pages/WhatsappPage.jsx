@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Archive, Download, Eye, EyeOff, FileText, RefreshCw, Smartphone, Upload } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { tokenActual } from '@/crm/services/usuarios.service'
+import { supabase } from '@/services/supabaseClient'
 import { useCrmPerfil } from '@/crm/hooks/useCrmPerfil'
 import { useUiStore } from '@/store/useUiStore'
 import { APP_INSTALADA, instalarApp, useSoloWhatsapp } from '@/crm/lib/appInstalada'
@@ -456,7 +457,12 @@ export default function WhatsappPage() {
         // Android: ventana del sistema. iPhone: no se puede desde la página, el panel muestra los pasos.
         if (!(await instalarApp())) enviar({ tipo: 'nf-wa:instalar-ayuda' })
       } else if (tipo === 'nf-wa:salir-modo-tel') {
-        setModoTelefono(false)
+        // "Volver al CRM" del "•••": a la pantalla de inicio del CRM. El WhatsApp sigue
+        // abriéndose como el del celular (en la app instalada no hay otro modo).
+        navigate('/crm')
+      } else if (tipo === 'nf-wa:cerrar-sesion') {
+        await supabase.auth.signOut()
+        navigate('/crm/login', { replace: true })
       } else if (tipo === 'nf-wa:avisos') {
         // Interruptor de notificaciones del menú "•••": el permiso y la suscripción son del CRM.
         enviar({ tipo: 'nf-wa:avisos-estado', ...(await cambiarAvisos(!!e.data.activar)) })
@@ -469,7 +475,7 @@ export default function WhatsappPage() {
     }
     window.addEventListener('message', alMensaje)
     return () => window.removeEventListener('message', alMensaje)
-  }, [enviar, navigate, setModoTelefono])
+  }, [enviar, navigate])
 
   if (!PANEL_URL) {
     return (

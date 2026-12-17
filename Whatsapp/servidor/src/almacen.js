@@ -239,7 +239,8 @@ export const conFotoGuardada = () => Object.keys(estado.fotos).filter((jid) => e
 export function setFoto(jid, tiene) {
   const previo = estado.fotos[jid]
   const ts = Date.now()
-  estado.fotos[jid] = { tiene: !!tiene, ts }
+  // hd: bajada en tamaño completo (antes se bajaba la miniatura de 96 px y se veía borrosa).
+  estado.fotos[jid] = { tiene: !!tiene, ts, hd: !!tiene }
   guardarEstado()
   if (estado.chats[jid] && (tiene || previo?.tiene)) emitir('chat', vistaChat(estado.chats[jid]))
   // También para quien no tiene chat propio: los integrantes de un grupo en la ficha.

@@ -30,7 +30,8 @@ export function configurarFotos(getSock) {
 export function pedirFotos(jids, { urgente = false, forzar = false } = {}) {
   for (const jid of jids) {
     const info = infoFoto(jid)
-    if (!forzar && info && Date.now() - info.ts < VIGENCIA_MS) continue
+    // Las guardadas en miniatura (sin hd) se vuelven a bajar en tamaño completo.
+    if (!forzar && info && Date.now() - info.ts < VIGENCIA_MS && (!info.tiene || info.hd)) continue
     if (enCola.has(jid)) {
       if (urgente) {
         cola.splice(cola.indexOf(jid), 1)
@@ -96,7 +97,7 @@ async function procesar() {
 async function bajarFoto(sock, jid) {
   let url
   try {
-    url = await sock.profilePictureUrl(jid, 'preview', 15000)
+    url = await sock.profilePictureUrl(jid, 'image', 15000)
   } catch (err) {
     // Cortes de conexión o demoras: se reintenta en otra vuelta. Cualquier otro error
     // (sin foto, privacidad) se recuerda para no volver a preguntar enseguida.

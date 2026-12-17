@@ -10,6 +10,41 @@ const NUBE = location.pathname.startsWith('/wa-lectura/')
 // Celular: estilo de la app de WhatsApp de cada sistema (ver whatsapp.css, .ios / .android).
 const SISTEMA = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : ''
 if (SISTEMA) document.documentElement.classList.add(SISTEMA)
+// Celular: buscador corto como la app. iPhone: barra fija arriba y título grande que se va con la lista.
+if (matchMedia('(max-width: 720px)').matches) {
+  const buscador = document.getElementById('search') // el script va al final del body: ya existe
+  if (buscador) buscador.placeholder = 'Buscar'
+  const panel = document.querySelector('.list-pane')
+  if (SISTEMA === 'ios' && panel) {
+    // La barra de arriba: "•••" (modo teléfono), el "Chats" chico y el "+".
+    const barra = document.createElement('div')
+    barra.className = 'tel-top'
+    barra.innerHTML = '<span class="tel-top-titulo" aria-hidden="true">Chats</span>'
+    barra.prepend(document.querySelector('.tel-barra'))
+    barra.append(document.querySelector('.new-chat'))
+    panel.prepend(barra)
+    let plegado = false
+    panel.addEventListener('scroll', () => {
+      const y = Math.max(0, panel.scrollTop)
+      const caja = buscador?.closest('.search')
+      if (caja) {
+        // El buscador se desvanece, se achica y cierra su hueco apenas empieza el deslizamiento.
+        const h = caja.offsetHeight
+        const p = Math.min(1, y / h)
+        caja.style.opacity = String(1 - p)
+        caja.style.transform = p ? `scale(${1 - p * 0.06})` : ''
+        caja.style.marginBottom = p ? `${-p * (h + 4)}px` : ''
+      }
+      // "Chats" chico: cuando el grande ya quedó debajo de la barra.
+      const ahora = y >= clampTitulo()
+      if (ahora !== plegado) panel.classList.toggle('plegado', (plegado = ahora))
+    }, { passive: true })
+  }
+}
+/** Alto del "Chats" grande (el ::before de la cabecera), para saber cuándo quedó tapado. */
+function clampTitulo() {
+  return Math.min(Math.max(26, innerWidth * 0.08), 34) * 1.1
+}
 const rutaApi = (ruta) => (NUBE && ruta.startsWith('/api/') ? `/wa-lectura${ruta}` : ruta)
 if (NUBE) {
   const fetchOriginal = window.fetch.bind(window)
@@ -793,12 +828,35 @@ async function arrancarNube() {
   }
 }
 
+let turnoAbrir = 0
+/**
+ * Celular: durante el paso lista ⇄ chat se ven los dos paneles, uno encima del otro (ver
+ * whatsapp.css). Devuelve false si no hay animación (PC, o el sistema pide menos movimiento).
+ */
+let transTimer
+function transicion(clase) {
+  const v = $('#viewInbox')
+  if (!matchMedia('(max-width: 720px)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+  clearTimeout(transTimer)
+  v.classList.remove('entrando', 'saliendo')
+  void v.offsetWidth // reinicia la animación si se toca rápido
+  v.classList.add(clase)
+  transTimer = setTimeout(() => v.classList.remove(clase), 320)
+  return true
+}
 async function abrirChat(id) {
   const chat = state.chats.get(id)
   // Si otra persona lo está atendiendo, no se entra (ver entrarAlChat). Sin servidor no se
   // puede preguntar: se entra a leer, y escribir queda bloqueado igual.
   if (state.activo !== id && !sinServidor() && !(await entrarAlChat(id))) return
   if (state.activo && state.activo !== id) guardarLeido(state.activo)
+  // Los mensajes se piden antes de mostrar el chat: si llegan rápido, el chat entra ya
+  // dibujado (como WhatsApp) en lugar de deslizar el fondo vacío y después los mensajes.
+  const turno = ++turnoAbrir
+  let llego = false
+  const pedido = pedirPagina(id).then((r) => ((llego = true), r))
+  await Promise.race([pedido, new Promise((r) => setTimeout(r, 450))])
+  if (turno !== turnoAbrir) return // mientras esperaba se tocó otro chat
   state.activo = id
   state.mensajes = new Map()
   state.citados = new Map()
@@ -815,7 +873,8 @@ async function abrirChat(id) {
   state.sinLeerDesde = null
   cerrarMenu()
   detenerAudios()
-  $('#viewInbox').classList.add('open', 'volvio') // volvio: al salir del chat la lista entra animada (no al cargar)
+  $('#viewInbox').classList.add('open')
+  transicion('entrando')
   marcarEnHistorial({ nfChat: true })
   $('#convEmpty').hidden = true
   for (const s of ['#convHead', '#messages', '#composer']) $(s).hidden = false
@@ -827,24 +886,15 @@ async function abrirChat(id) {
   // En un grupo, debajo del nombre van los integrantes (como en WhatsApp).
   // Sin servidor no hay integrantes ni "en línea" para pedir: solo se leen los mensajes.
   if (chat?.esGrupo && !sinServidor()) cargarIntegrantes(id).then(() => state.activo === id && renderHead())
-  $('#msgList').innerHTML = '<div class="sys">Cargando mensajes…</div>'
+  // Si los mensajes ya llegaron, no se muestra "Cargando…" ni un instante.
+  if (!llego) $('#msgList').innerHTML = '<div class="sys">Cargando mensajes…</div>'
   if (!sinServidor()) {
     api(`/api/chats/${enc(id)}/presencia`, { method: 'POST' })
       .then((p) => p && state.activo === id && onPresencia({ chatId: id, ...p }))
       .catch(() => {})
   }
-  let pagina
-  let guardado = false
-  try {
-    // Solo la última página: lo anterior se pide al subir (cargarAnteriores). En modo
-    // lectura, de lo guardado en el navegador (y de la base solo lo que falte).
-    if (NUBE) {
-      const e = await alDiaNube(id)
-      pagina = { mensajes: e.mensajes, hayAnteriores: !e.completo }
-    } else {
-      pagina = await api(`/api/chats/${enc(id)}/mensajes?limite=${PAGINA_SERVIDOR}`)
-    }
-  } catch (err) {
+  let { pagina, guardado = false, err } = await pedido
+  if (err) {
     // El servidor no contesta: si el chat ya se había abierto en esta sesión, se lee eso.
     pagina = leidosEnSesion.get(id)
     guardado = true
@@ -865,6 +915,21 @@ async function abrirChat(id) {
   renderMensajes()
   if (guardado) $('#msgList').insertAdjacentHTML('afterbegin', '<div class="aviso-lectura">Solo lectura: son los mensajes que ya estaban cargados. Lo nuevo aparece cuando vuelva el servidor.</div>')
   else if (!sinServidor()) marcarLeido(id)
+}
+
+/** Última página de mensajes de un chat. Nunca falla: el error vuelve en { err }. */
+async function pedirPagina(id) {
+  try {
+    // Solo la última página: lo anterior se pide al subir (cargarAnteriores). En modo
+    // lectura, de lo guardado en el navegador (y de la base solo lo que falte).
+    if (NUBE) {
+      const e = await alDiaNube(id)
+      return { pagina: { mensajes: e.mensajes, hayAnteriores: !e.completo } }
+    }
+    return { pagina: await api(`/api/chats/${enc(id)}/mensajes?limite=${PAGINA_SERVIDOR}`) }
+  } catch (err) {
+    return { err }
+  }
 }
 
 /** Ubica el primer mensaje no leído y agranda la tanda dibujada para que entre. */
@@ -2062,7 +2127,8 @@ async function cargarInfo(jid) {
 }
 
 const cabeceraInfo = (titulo, atras = false) =>
-  `<div class="info-head"><button class="icon-btn" data-act="${atras ? 'info-volver' : 'cerrar-info'}" aria-label="${atras ? 'Volver' : 'Cerrar'}">${ic(atras ? 'back' : 'x')}</button><b>${esc(titulo)}</b></div>`
+  // En el celular la ficha es una pantalla más: se sale con la flecha, como en WhatsApp.
+  `<div class="info-head"><button class="icon-btn" data-act="${atras ? 'info-volver' : 'cerrar-info'}" aria-label="${atras ? 'Volver' : 'Cerrar'}">${ic(atras || matchMedia('(max-width: 720px)').matches ? 'back' : 'x')}</button><b>${esc(titulo)}</b></div>`
 
 /** La cabecera sola, pegada arriba (en la galería va junto con las pestañas). */
 const cabeceraFija = (titulo, atras = false) => `<div class="info-fijo">${cabeceraInfo(titulo, atras)}</div>`
@@ -2262,6 +2328,7 @@ function vistaFicha(f) {
     ${f.esGrupo ? `<p class="info-meta">Grupo${ps.length ? ` · <b>${fmtNum(ps.length)} integrantes</b>` : ''}</p>` : ''}
     ${f.esGrupo && g?.creacion ? `<p class="info-sub">Creado el ${fechaLarga(g.creacion * 1000)}</p>` : ''}
     ${f.sinChat ? '<p class="info-sub">Todavía no hay conversación con este contacto.</p>' : ''}
+    ${f.sinChat ? '' : `<div class="info-acciones"><button type="button" data-act="info-buscar">${ic('search')}<span>Buscar</span></button></div>`}
   </div>`)
 
   // El cliente del CRM se pide aparte (no demora la ficha) y se dibuja en este hueco.
@@ -2329,8 +2396,9 @@ function filaIntegrante(p) {
 
 /** Las últimas miniaturas, como adelanto de la galería. */
 function miniaturasHtml(f) {
+  // Con la miniatura se ven también las que todavía no se bajaron (como en el celular).
   const visuales = [...f.media.fotos, ...f.media.videos]
-    .filter((m) => m.descargado)
+    .filter((m) => !m.perdido)
     .sort((a, b) => b.ts - a.ts)
     .slice(0, 6)
   if (!visuales.length) return ''
@@ -2339,8 +2407,12 @@ function miniaturasHtml(f) {
 
 function celdaMedia(f, m) {
   const url = rutaApi(`/api/chats/${enc(f.id)}/media/${enc(m.id)}`)
-  if (m.tipo === 'imagen') return `<button data-ver="${url}" aria-label="Ampliar foto"><img src="${url}" alt="" loading="lazy"></button>`
-  return `<a href="${url}" target="_blank" rel="noopener" aria-label="Ver video"><video src="${url}" muted preload="metadata"></video><span class="play">${ic('play')}</span></a>`
+  // Se muestra la miniatura (liviana, y existe aunque el archivo no se haya bajado).
+  const img = `<img src="${url}/miniatura" alt="" loading="lazy" onerror="this.remove()">`
+  // Sin bajar: lleva a la galería, donde está el botón de descargar.
+  if (!m.descargado) return `<button data-act="info-archivos" aria-label="Ver archivos">${img}</button>`
+  if (m.tipo === 'imagen') return `<button data-ver="${url}" aria-label="Ampliar foto">${img}</button>`
+  return `<a href="${url}" target="_blank" rel="noopener" aria-label="Ver video">${img}<span class="play">${ic('play')}</span></a>`
 }
 
 /** Baja un archivo desde la ficha y refresca la lista cuando termina. */
@@ -2348,14 +2420,15 @@ async function bajarUno(id, boton) {
   const f = info.ficha
   if (!f) return
   boton.disabled = true
-  boton.innerHTML = '<span class="spinner" aria-hidden="true"></span>Bajando…'
+  const chico = boton.classList.contains('gal-bajar') // botón redondo de la galería: solo el círculo que gira
+  boton.innerHTML = chico ? '<span class="spinner" aria-hidden="true"></span>' : '<span class="spinner" aria-hidden="true"></span>Bajando…'
   try {
     await api(`/api/chats/${enc(f.id)}/media/${enc(id)}/descargar`, { method: 'POST' })
     await cargarInfo(f.sinChat ? f.id : undefined)
   } catch (err) {
     toast(err.message)
     boton.disabled = false
-    boton.innerHTML = `${ic('download')}Descargar`
+    boton.innerHTML = chico ? ic('download') : `${ic('download')}Descargar`
   }
 }
 
@@ -2439,8 +2512,91 @@ function burbujaEnlace(f, l) {
   </li>`
 }
 
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
+function mesDe(ts) {
+  const d = new Date(ts * 1000) // ts en segundos, como todo el panel
+  const hoy = new Date()
+  return d.getFullYear() === hoy.getFullYear() && d.getMonth() === hoy.getMonth() ? 'Este mes' : `${MESES[d.getMonth()]} ${d.getFullYear()}`
+}
+/** Agrupa por mes (de lo más nuevo a lo más viejo), como la galería del celular. */
+function porMes(lista, celda) {
+  const grupos = new Map()
+  for (const m of [...lista].sort((a, b) => b.ts - a.ts)) {
+    const mes = mesDe(m.ts)
+    if (!grupos.has(mes)) grupos.set(mes, [])
+    grupos.get(mes).push(celda(m))
+  }
+  return [...grupos].map(([mes, celdas]) => ({ mes, celdas }))
+}
+
+/** Una celda de la grilla: la miniatura (está aunque el archivo no se haya bajado). */
+function celdaGaleria(f, m) {
+  const url = rutaApi(`/api/chats/${enc(f.id)}/media/${enc(m.id)}`)
+  const mini = rutaApi(`/api/chats/${enc(f.id)}/media/${enc(m.id)}/miniatura`)
+  const dur = m.segundos ? `<span class="gal-dur tnum">${ic(m.tipo === 'video' || m.tipo === 'gif' ? 'video' : 'mic')}${fmtDur(m.segundos)}</span>` : ''
+  const bajar = m.descargado ? '' : m.perdido
+    ? '<span class="gal-perdido" title="WhatsApp ya no tiene este archivo"></span>'
+    : `<button type="button" class="gal-bajar" data-bajar="${esc(m.id)}" aria-label="Descargar">${ic('download')}</button>`
+  if (m.tipo === 'audio' || m.tipo === 'nota_voz') {
+    const onda = '<span class="gal-onda" aria-hidden="true">' + '<i></i>'.repeat(9) + '</span>'
+    const dentro = `${onda}${dur || `<span class="gal-dur">${ic('mic')}</span>`}`
+    return m.descargado
+      ? `<a class="gal-celda audio" href="${url}" target="_blank" rel="noopener" aria-label="Escuchar audio">${dentro}</a>`
+      : `<div class="gal-celda audio">${dentro}${bajar}</div>`
+  }
+  const img = `<img src="${mini}" alt="" loading="lazy" onerror="this.remove()">`
+  if (!m.descargado) return `<div class="gal-celda">${img}${dur}${bajar}</div>`
+  if (m.tipo === 'imagen') return `<button type="button" class="gal-celda" data-ver="${url}" aria-label="Ampliar foto">${img}</button>`
+  return `<a class="gal-celda" href="${url}" target="_blank" rel="noopener" aria-label="Ver video">${img}${dur}</a>`
+}
+
+/** Un documento como en el celular: el ícono con la extensión, el nombre y "52 KB · pdf". */
+function filaDocumento(f, m) {
+  const url = rutaApi(`/api/chats/${enc(f.id)}/media/${enc(m.id)}?descargar=1`)
+  const ext = (m.nombre?.includes('.') ? m.nombre.split('.').pop() : '').toLowerCase().slice(0, 4)
+  const datos = [m.tamano ? fmtBytes(m.tamano) : null, ext || null].filter(Boolean).join(' · ')
+  const dentro = `<span class="gal-doc-ico">${esc(ext.toUpperCase() || 'DOC')}</span>
+    <span class="gal-doc-datos"><b>${esc(m.nombre || 'Documento')}</b><span class="tnum">${esc(datos)}</span></span>`
+  if (m.descargado) return `<li><a class="gal-doc" href="${url}" target="_blank" rel="noopener">${dentro}</a></li>`
+  return `<li><div class="gal-doc">${dentro}${m.perdido ? '<span class="tag">No disponible</span>' : `<button type="button" class="gal-bajar chico" data-bajar="${esc(m.id)}" aria-label="Descargar">${ic('download')}</button>`}</div></li>`
+}
+
+/** Celular: Archivos / Enlaces / Docs arriba, y las fotos, videos y audios en grilla por mes. */
+function vistaArchivosTel(f) {
+  const tot = (k) => f.totales[k] || 0
+  // iPhone: "Archivos · Enlaces · Docs" en píldora. Android: "Multimedia · Docs · Enlaces" subrayadas.
+  const media = ['multimedia', SISTEMA === 'android' ? 'Multimedia' : 'Archivos', tot('fotos') + tot('videos') + tot('audios')]
+  const enlaces = ['enlaces', 'Enlaces', tot('enlaces')]
+  const docs = ['documentos', 'Docs', tot('documentos')]
+  const pestanas = (SISTEMA === 'android' ? [media, docs, enlaces] : [media, enlaces, docs]).filter(([, , n]) => n)
+  if (!pestanas.some(([k]) => k === info.tab)) info.tab = pestanas[0]?.[0] || 'multimedia'
+  const tabs = pestanas.map(([k, titulo]) => `<button class="gal-tab ${k === info.tab ? 'on' : ''}" data-info-tab="${k}">${titulo}</button>`).join('')
+
+  let cuerpo
+  if (info.tab === 'enlaces') {
+    cuerpo = `<ul class="info-archivos">${f.enlaces.map((l) => burbujaEnlace(f, l)).join('')}</ul>`
+  } else if (info.tab === 'documentos') {
+    cuerpo = porMes(f.media.documentos, (m) => filaDocumento(f, m))
+      .map(({ mes, celdas }) => `<h4 class="gal-mes">${mes}</h4><ul class="gal-docs">${celdas.join('')}</ul>`).join('')
+  } else {
+    const fotos = f.media.fotos.length
+    const videos = f.media.videos.length
+    const pie = [fotos && `${fmtNum(fotos)} ${fotos === 1 ? 'foto' : 'fotos'}`, videos && `${fmtNum(videos)} ${videos === 1 ? 'video' : 'videos'}`].filter(Boolean).join(', ')
+    cuerpo = porMes([...f.media.fotos, ...f.media.videos, ...f.media.audios], (m) => celdaGaleria(f, m))
+      .map(({ mes, celdas }) => `<h4 class="gal-mes">${mes}</h4><div class="gal-grilla">${celdas.join('')}</div>`).join('') +
+      (pie ? `<p class="gal-pie">${pie}</p>` : '')
+  }
+  return `<div class="info-fijo gal-cab">
+      <button class="icon-btn gal-atras" data-act="info-volver" aria-label="Volver">${ic('back')}</button>
+      <b class="gal-titulo">Multimedia, enlaces y documentos</b>
+      <div class="gal-tabs" role="tablist">${tabs}</div>
+    </div>
+    <div class="info-bloque gal-cuerpo">${cuerpo}</div>`
+}
+
 /** Galería completa, con una pestaña por tipo de archivo. */
 function vistaArchivos(f) {
+  if (matchMedia('(max-width: 720px)').matches) return vistaArchivosTel(f)
   const disponibles = SECCIONES_MEDIA.filter(([k]) => f.totales[k])
   if (!disponibles.some(([k]) => k === info.tab)) info.tab = disponibles[0]?.[0] || 'fotos'
   const tabs = disponibles
@@ -2486,15 +2642,36 @@ const EMOJIS = {
   'Autos': '🚗 🚙 🛻 🚐 🚚 🚛 🏎️ 🏍️ 🛵 🚜 🚨 ⛽ 🔧 🔩 🛞 🔑 🗝️ 📍 🛣️ 🅿️ 🚦 💰 💵 💸 💳 🧾 📄 📆 ✅ ❌ ⚠️ ℹ️ 📞 📲 💬 ⏰ 👉 🔝',
 }
 
+// Celular: el panel va abajo, en el lugar del teclado (como WhatsApp): se cierra el teclado,
+// la barra de escribir sube y los emojis se agregan sin volver a abrirlo.
+const emojisAbajo = () => matchMedia('(max-width: 720px)').matches
+
 function abrirEmojis(boton) {
   const panel = $('#emojiPanel')
-  if (!panel.hidden) return cerrarEmojis()
+  if (!panel.hidden) {
+    const escribiendo = emojisAbajo() && !reaccionPara
+    cerrarEmojis()
+    // Tocar de nuevo el botón vuelve al teclado.
+    if (escribiendo) $('#msgInput')?.focus()
+    return
+  }
+  const abajo = emojisAbajo()
   panel.innerHTML = Object.entries(EMOJIS)
     .map(([titulo, lista]) => `<div class="emo-grupo"><h4>${titulo}</h4><div class="emo-grid">${lista
       .split(' ')
       .map((e) => `<button type="button" data-emoji="${e}" aria-label="${e}">${e}</button>`)
       .join('')}</div></div>`)
-    .join('')
+    .join('') + (abajo ? `<div class="emo-pie"><button type="button" data-act="emo-borrar" aria-label="Borrar">⌫</button></div>` : '')
+  if (abajo) {
+    $('#msgInput')?.blur()
+    panel.classList.add('abajo')
+    panel.style.left = panel.style.top = ''
+    $('#convPane').classList.add('con-emojis')
+    panel.hidden = false
+    panel.scrollTop = 0
+    boton.setAttribute?.('aria-expanded', 'true')
+    return
+  }
   panel.hidden = false
   const r = boton.getBoundingClientRect()
   panel.style.left = `${Math.max(8, Math.min(r.left, innerWidth - panel.offsetWidth - 8))}px`
@@ -2510,7 +2687,20 @@ function cerrarEmojis() {
   const panel = $('#emojiPanel')
   if (panel.hidden) return
   panel.hidden = true
+  panel.classList.remove('abajo')
+  $('#convPane').classList.remove('con-emojis')
   $('#emojiBtn')?.setAttribute('aria-expanded', 'false')
+}
+
+/** ⌫ del panel de emojis (celular): borra lo último, un emoji entero aunque tenga varias partes. */
+function borrarUltimo() {
+  const ta = $('#msgInput')
+  if (!ta?.value) return
+  const partes = [...new Intl.Segmenter('es', { granularity: 'grapheme' }).segment(ta.value)]
+  ta.value = ta.value.slice(0, partes.at(-1).index)
+  autoAlto(ta)
+  guardarBorrador(state.activo, ta.value)
+  syncSendBtn()
 }
 
 /** Mete el emoji donde está el cursor, sin perder lo que ya estaba escrito. */
@@ -2522,7 +2712,8 @@ function ponerEmoji(emoji) {
   ta.value = ta.value.slice(0, ini) + emoji + ta.value.slice(fin)
   const pos = ini + emoji.length
   ta.setSelectionRange(pos, pos)
-  ta.focus()
+  // En el celular no: abriría el teclado encima del panel.
+  if (!emojisAbajo()) ta.focus()
   autoAlto(ta)
   guardarBorrador(state.activo, ta.value)
   syncSendBtn()
@@ -2593,16 +2784,19 @@ function abrirMenuChat(id, ancla) {
   cerrarMenu()
   const menu = $('#menuChat')
   const sil = c.silenciado
+  // Como el menú de WhatsApp: "Marcar como no leído" primero; en el celular las tres opciones
+  // de silencio quedan dentro de "Silenciar" (ver CSS .sil-op).
   menu.innerHTML = `
     <div class="menu-titulo">${esc(c.nombre)}</div>
+    ${c.noLeidos ? '' : `<button class="item" role="menuitem" data-chat-act="no-leido">${ic('chat')}Marcar como no leído</button>`}
     <button class="item" role="menuitem" data-chat-act="archivar">${ic('archive')}${c.archivado ? 'Desarchivar' : 'Archivar'}</button>
-    <button class="item" role="menuitem" data-chat-act="fijar">${ic('pin')}${c.fijado ? 'Dejar de fijar' : 'Fijar arriba'}</button>
     ${sil
       ? `<button class="item" role="menuitem" data-chat-act="activar-sonido">${ic('mute')}Reactivar avisos</button>`
-      : `<button class="item" role="menuitem" data-chat-act="silenciar" data-valor="8h">${ic('mute')}Silenciar 8 horas</button>
-         <button class="item" role="menuitem" data-chat-act="silenciar" data-valor="1s">${ic('mute')}Silenciar 1 semana</button>
-         <button class="item" role="menuitem" data-chat-act="silenciar" data-valor="siempre">${ic('mute')}Silenciar siempre</button>`}
-    ${c.noLeidos ? '' : `<button class="item" role="menuitem" data-chat-act="no-leido">${ic('chat')}Marcar como no leído</button>`}
+      : `<button class="item sil-abrir" role="menuitem" data-act="ver-silencio">${ic('mute')}Silenciar</button>
+         <button class="item sil-op" role="menuitem" data-chat-act="silenciar" data-valor="8h">${ic('mute')}Silenciar 8 horas</button>
+         <button class="item sil-op" role="menuitem" data-chat-act="silenciar" data-valor="1s">${ic('mute')}Silenciar 1 semana</button>
+         <button class="item sil-op" role="menuitem" data-chat-act="silenciar" data-valor="siempre">${ic('mute')}Silenciar siempre</button>`}
+    <button class="item" role="menuitem" data-chat-act="fijar">${ic('pin')}${c.fijado ? 'Dejar de fijar' : 'Fijar arriba'}</button>
     ${c.esGrupo || !state.config?.crm ? '' : `<button class="item solo-escritura" role="menuitem" data-chat-act="crm-tarea">${ic('clock')}Crear tarea</button>
     <button class="item solo-escritura" role="menuitem" data-chat-act="crm-alerta">${ic('alert')}Crear alerta</button>`}
     <button class="item" role="menuitem" data-chat-act="exportar">${ic('download')}Exportar chat</button>`
@@ -2612,10 +2806,14 @@ function abrirMenuChat(id, ancla) {
 }
 
 function cerrarMenu() {
+  cerrarPreviaChat()
   $('#focoFondo')?.remove()
   $('#menuMsg') && Object.assign($('#menuMsg').style, { transform: '', transition: '' })
   if ($('#menuMsg')?.classList.contains('foco')) getSelection()?.removeAllRanges()
   $('#menuMsg')?.classList.remove('foco', 'barra-android', 'ver-mas')
+  $('#menuChat')?.classList.remove('foco', 'previa', 'barra-android', 'ver-mas', 'ver-sil')
+  $('#menuChat') && Object.assign($('#menuChat').style, { transform: '', maxHeight: '' })
+  for (const f of document.querySelectorAll('#chatList .sel-android')) f.classList.remove('sel-android')
   for (const sel of ['#menuMsg', '#menuChat']) {
     const menu = $(sel)
     if (menu && !menu.hidden) menu.hidden = true
@@ -3746,6 +3944,7 @@ window.addEventListener('popstate', (e) => {
     state.verArchivados = false
     renderList()
     $('#chatList').scrollTop = 0
+    $('.list-pane').scrollTop = 0
   }
 })
 
@@ -3760,9 +3959,16 @@ function cerrarChat() {
   state.activo = null
   state.mensajes = new Map()
   state.respondiendo = null
+  const anima = transicion('saliendo')
   $('#viewInbox').classList.remove('open')
-  $('#convEmpty').hidden = false
-  for (const sel of ['#convHead', '#messages', '#composer']) $(sel).hidden = true
+  // Mientras el chat sale deslizándose se sigue viendo (no el panel vacío).
+  const vaciar = () => {
+    if (state.activo) return // en el medio se abrió otro chat
+    $('#convEmpty').hidden = false
+    for (const sel of ['#convHead', '#messages', '#composer']) $(sel).hidden = true
+  }
+  if (anima) setTimeout(vaciar, 320)
+  else vaciar()
   renderRespuesta()
   renderList()
 }
@@ -4399,6 +4605,11 @@ document.addEventListener('click', async (e) => {
       }
       break
     }
+    case 'info-buscar':
+      // "Buscar" de la ficha (celular): cierra la ficha y abre la búsqueda del chat.
+      cerrarInfo()
+      $('[data-act="buscar-chat"]')?.click()
+      break
     case 'info-archivos':
       info.vista = 'media'
       renderInfo()
@@ -4449,6 +4660,7 @@ document.addEventListener('click', async (e) => {
     case 'emojis':
       abrirEmojis(t)
       break
+    case 'emo-borrar': borrarUltimo(); break
     case 'cancelar-respuesta':
       state.respondiendo = null
       renderRespuesta()
@@ -4458,12 +4670,14 @@ document.addEventListener('click', async (e) => {
       marcarEnHistorial({ nfArch: true })
       renderList()
       $('#chatList').scrollTop = 0
+      $('.list-pane').scrollTop = 0
       break
     case 'salir-archivados':
       if (history.state?.nfArch && !history.state?.nfChat) return history.back() // lo cierra popstate
       state.verArchivados = false
       renderList()
       $('#chatList').scrollTop = 0
+      $('.list-pane').scrollTop = 0
       break
     case 'bajar': irAlFinal(); break
     case 'buscar-mas': buscarEnMensajes({ mas: true }); break
@@ -4489,6 +4703,7 @@ document.addEventListener('click', async (e) => {
     case 'btn-rapidas': abrirMenuRapidas(t); break
     case 'btn-catalogo': abrirMenuCatalogo(t); break
     case 'cerrar-foco': cerrarMenu(); break
+    case 'ver-silencio': $('#menuChat').classList.add('ver-sil'); break
     case 'reaccion-mas': {
       const id = $('#menuMsg').dataset.msg
       cerrarMenu()
@@ -4498,7 +4713,7 @@ document.addEventListener('click', async (e) => {
     }
     case 'menu-mas': {
       // "Más…": se ve el resto de las opciones en el mismo lugar, sin salirse de la pantalla.
-      const menu = $('#menuMsg')
+      const menu = t.closest('.menu-msg') || $('#menuMsg')
       if (menu.classList.contains('barra-android')) {
         menu.classList.toggle('ver-mas')
         break
@@ -4711,6 +4926,7 @@ $('#telMas').addEventListener('click', (e) => {
 })
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-act="salir-modo-tel"]')) avisarAlCrm({ tipo: 'nf-wa:salir-modo-tel' })
+  if (e.target.closest('[data-act="cerrar-sesion-tel"]')) avisarAlCrm({ tipo: 'nf-wa:cerrar-sesion' })
   if (e.target.closest('[data-act="avisos-tel"]')) avisarAlCrm({ tipo: 'nf-wa:avisos', activar: $('#telAvisos').getAttribute('aria-checked') !== 'true' })
   if (e.target.closest('[data-act="instalar-app"]')) avisarAlCrm({ tipo: 'nf-wa:instalar' })
   if (!$('#telMenu').hidden) {
@@ -4881,7 +5097,10 @@ document.addEventListener('pointerdown', (e) => {
         abrirMenu(m.id, burbuja.getBoundingClientRect(), burbuja.querySelector('[data-opciones]'))
         enfocarMensaje(burbuja)
       }
-    } else if (!sinServidor()) abrirMenuChat(fila.dataset.chat, fila.getBoundingClientRect())
+    } else if (!sinServidor()) {
+      abrirMenuChat(fila.dataset.chat, fila.getBoundingClientRect())
+      enfocarChat(fila)
+    }
   }, 480)
   toqueLargo = toque
 }, { passive: true })
@@ -4903,6 +5122,119 @@ document.addEventListener('click', (e) => {
     e.preventDefault()
   }
 }, true)
+
+/*
+ * Pulsación larga en un chat de la lista, como WhatsApp.
+ * iPhone: el fondo se desenfoca y la fila crece hasta una vista previa del chat (con los
+ * últimos mensajes); el menú queda debajo. Tocar la vista previa abre el chat; tocar afuera
+ * la achica de vuelta a su fila.
+ * Android: la fila queda marcada (verde, con el tilde en la foto) y arriba aparece la barra
+ * de íconos (fijar, silenciar, archivar y ⋮ con el resto).
+ */
+function enfocarChat(fila) {
+  const menu = $('#menuChat')
+  if (menu.hidden) return
+  const id = fila.dataset.chat
+  if (SISTEMA === 'android') {
+    fila.classList.add('sel-android')
+    menu.classList.add('foco', 'barra-android', 'ver-sil') // en el ⋮ los tiempos de silencio van a la vista
+    const orden = ['fijar', 'ver-silencio', 'activar-sonido', 'archivar']
+    const items = [...menu.querySelectorAll(':scope > .item')]
+    const resto = items.filter((b) => !orden.includes(b.dataset.chatAct || b.dataset.act))
+    for (const clave of orden) {
+      const b = items.find((x) => (x.dataset.chatAct || x.dataset.act) === clave)
+      if (!b) continue
+      b.title = b.textContent.trim()
+      b.setAttribute('aria-label', b.title)
+      if (clave === 'ver-silencio') b.dataset.act = 'menu-mas' // en Android abre la lista con los tiempos
+      menu.append(b)
+    }
+    const lista = document.createElement('div')
+    lista.className = 'mas-lista'
+    lista.append(...resto)
+    menu.insertAdjacentHTML('beforeend', `<button class="item" role="menuitem" data-act="menu-mas" aria-label="Más opciones">${ic('kebab')}</button>`)
+    menu.append(lista)
+    menu.insertAdjacentHTML('afterbegin', `<button class="item cerrar-foco" role="menuitem" data-act="cerrar-foco" aria-label="Cerrar">${ic('back')}</button><span class="sel-cuenta">1</span>`)
+    Object.assign(menu.style, { left: '0px', top: '0px', bottom: '' })
+    return
+  }
+
+  const c = state.chats.get(id)
+  const r = fila.getBoundingClientRect()
+  const fondo = document.createElement('div')
+  fondo.id = 'focoFondo'
+  fondo.className = 'previa'
+  const tarjeta = document.createElement('div')
+  tarjeta.className = 'previa-chat'
+  tarjeta.dataset.chat = id // tocarla abre el chat (lo maneja el click general)
+  tarjeta.innerHTML = `<div class="previa-cab"><b>${esc(tituloChat(c))}</b></div>
+    <div class="previa-cuerpo" inert><div class="msg-list previa-lista"><div class="sys">Cargando…</div></div></div>`
+  fondo.append(tarjeta)
+  document.body.append(fondo)
+  menu.classList.add('foco', 'previa')
+
+  // Medidas finales: la vista previa arriba y el menú debajo, todo adentro de la pantalla.
+  const margen = Math.round(innerWidth * 0.03)
+  const sep = 10
+  const ancho = Math.round(innerWidth * 0.72)
+  menu.style.maxHeight = `${Math.round(innerHeight * 0.5)}px`
+  const altoMenu = menu.offsetHeight
+  const alto = Math.max(140, Math.min(Math.round(innerHeight * 0.42), innerHeight - altoMenu - sep - margen * 3))
+  const arriba = Math.max(margen * 2, Math.min(r.top - alto / 3, innerHeight - margen - altoMenu - sep - alto))
+  Object.assign(tarjeta.style, { left: `${margen}px`, top: `${arriba}px`, width: `${ancho}px`, height: `${alto}px` })
+  Object.assign(menu.style, { left: `${margen}px`, top: `${arriba + alto + sep}px`, bottom: '' })
+  // Sale de la fila: arranca con el tamaño y el lugar de la fila y crece hasta su lugar.
+  tarjeta.style.transformOrigin = 'top left'
+  tarjeta.style.transform = desdeFila(r, tarjeta)
+  tarjeta.dataset.desde = JSON.stringify({ top: r.top, left: r.left, width: r.width, height: r.height })
+  requestAnimationFrame(() => requestAnimationFrame(() => tarjeta.classList.add('abierta')))
+
+  // Los últimos mensajes: los de esta sesión si ya se abrió, si no se piden.
+  const dibujar = (mensajes) => {
+    if (!fondo.isConnected || !mensajes) return
+    const ultimos = mensajes.slice(-25)
+    // msgHtml arma las direcciones de los archivos con el chat abierto: se presta un momento.
+    const abierto = state.activo
+    state.activo = id
+    let lado = null
+    const html = ultimos.map((m) => {
+      const actual = `${m.deMi ? 'out' : 'in'}:${firmanteDe(m)}`
+      const h = msgHtml(m, actual !== lado)
+      lado = actual
+      return h
+    }).join('')
+    state.activo = abierto
+    const lista = tarjeta.querySelector('.previa-lista')
+    lista.innerHTML = html || '<div class="sys">Sin mensajes</div>'
+    const cuerpo = tarjeta.querySelector('.previa-cuerpo')
+    cuerpo.scrollTop = cuerpo.scrollHeight
+  }
+  const guardado = leidosEnSesion.get(id)
+  if (guardado) dibujar(guardado.mensajes)
+  else pedirPagina(id).then((p) => dibujar(p.pagina?.mensajes))
+}
+
+/** transform que lleva la tarjeta (ya ubicada en su lugar final) al rectángulo de la fila. */
+function desdeFila(r, tarjeta) {
+  const t = tarjeta.getBoundingClientRect()
+  return `translate(${r.left - t.left}px, ${r.top - t.top}px) scale(${r.width / t.width}, ${r.height / t.height})`
+}
+
+/** Cierra la vista previa del chat achicándola hacia su fila (si sigue a la vista). */
+function cerrarPreviaChat() {
+  const fondo = $('#focoFondo.previa')
+  if (!fondo) return
+  fondo.id = '' // ya no es "el" fondo: otro menú puede abrir el suyo mientras este se va
+  fondo.classList.add('cerrando')
+  const tarjeta = fondo.querySelector('.previa-chat')
+  const fila = tarjeta && document.querySelector(`#chatList [data-chat="${CSS.escape(tarjeta.dataset.chat)}"]`)
+  if (tarjeta && fila && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    tarjeta.classList.remove('abierta')
+    tarjeta.style.transform = desdeFila(fila.getBoundingClientRect(), tarjeta)
+    tarjeta.style.opacity = '0'
+    setTimeout(() => fondo.remove(), 260)
+  } else fondo.remove()
+}
 
 /*
  * Pulsación larga en un mensaje, como WhatsApp: el fondo se desenfoca, el mensaje queda nítido,
