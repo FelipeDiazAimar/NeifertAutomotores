@@ -289,6 +289,7 @@ const telefonoLegible = (t) => (/^549\d{10}$/.test(t || '') ? `+54 9 ${t.slice(3
  */
 export default function WhatsappPage() {
   const theme = useUiStore((s) => s.theme)
+  const setTheme = useUiStore((s) => s.setTheme)
   const setModoTelefono = useUiStore((s) => s.setModoTelefono)
   const soloWhatsapp = useSoloWhatsapp()
   const esCelular = useMediaQuery('(max-width: 767px)')
@@ -397,7 +398,8 @@ export default function WhatsappPage() {
   }, [])
 
   useEffect(() => {
-    if (listo) enviar({ tipo: 'nf-wa:tema', tema: theme })
+    // Sin tema guardado ('nf-theme', ver useUiStore) el CRM sigue al teléfono: "Sistema".
+    if (listo) enviar({ tipo: 'nf-wa:tema', tema: theme, modo: localStorage.getItem('nf-theme') ? theme : 'sistema' })
   }, [listo, theme, enviar])
 
   // Modo teléfono: el panel muestra su botón "•••" (con "Volver al CRM") y va directo a los chats.
@@ -407,17 +409,22 @@ export default function WhatsappPage() {
 
   // iPhone: con el teclado abierto Safari no achica la página (100dvh sigue igual) y deja un
   // hueco entre la caja de texto y el teclado. Se usa el alto que de verdad se ve.
+  // Además el iPhone corre la página hacia arriba para mostrar la caja de texto: el panel se
+  // fija a lo que se ve (arriba y alto), si no quedaba cortado arriba y con un hueco negro abajo.
   const [altoVisible, setAltoVisible] = useState(null)
   useEffect(() => {
     const vv = window.visualViewport
     if (!soloWhatsapp || !vv) return
     const medir = () => {
-      setAltoVisible(Math.round(vv.height))
-      window.scrollTo(0, 0)
+      setAltoVisible({ alto: Math.round(vv.height), arriba: Math.round(vv.offsetTop) })
     }
     medir()
     vv.addEventListener('resize', medir)
-    return () => vv.removeEventListener('resize', medir)
+    vv.addEventListener('scroll', medir)
+    return () => {
+      vv.removeEventListener('resize', medir)
+      vv.removeEventListener('scroll', medir)
+    }
   }, [soloWhatsapp])
 
   // Desde un botón de WhatsApp del CRM (/crm/whatsapp?tel=…&texto=…): cuando el panel está
@@ -466,6 +473,18 @@ export default function WhatsappPage() {
       } else if (tipo === 'nf-wa:instalar') {
         // Android: ventana del sistema. iPhone: no se puede desde la página, el panel muestra los pasos.
         if (!(await instalarApp())) enviar({ tipo: 'nf-wa:instalar-ayuda' })
+      } else if (tipo === 'nf-wa:tema-elegido' && ['dark', 'light', 'sistema'].includes(e.data.tema)) {
+        if (e.data.tema !== 'sistema') setTheme(e.data.tema)
+        else {
+          // "Sistema": se borra la elección y el CRM vuelve a seguir al teléfono (useUiStore
+          // ya escucha los cambios del sistema cuando no hay nada guardado).
+          localStorage.removeItem('nf-theme')
+          const oscuro = window.matchMedia('(prefers-color-scheme: dark)').matches
+          document.documentElement.classList.toggle('dark', oscuro)
+          document.documentElement.style.colorScheme = oscuro ? 'dark' : 'light'
+          useUiStore.setState({ theme: oscuro ? 'dark' : 'light' })
+          enviar({ tipo: 'nf-wa:tema', tema: oscuro ? 'dark' : 'light', modo: 'sistema' })
+        }
       } else if (tipo === 'nf-wa:cerrar-sesion') {
         await aIniciarSesion()
       } else if (tipo === 'nf-wa:avisos') {
@@ -480,7 +499,7 @@ export default function WhatsappPage() {
     }
     window.addEventListener('message', alMensaje)
     return () => window.removeEventListener('message', alMensaje)
-  }, [enviar, navigate])
+  }, [enviar, navigate, setTheme])
 
   if (!PANEL_URL) {
     return (
@@ -499,7 +518,11 @@ export default function WhatsappPage() {
     // Más ancho y alto que el resto de las páginas: el chat necesita todo el espacio.
     // En la app instalada (PWA) ocupa toda la pantalla, respetando el notch y la barra de gestos.
     <div
-      style={soloWhatsapp && altoVisible ? { height: altoVisible } : undefined}
+      style={
+        soloWhatsapp && altoVisible
+          ? { position: 'fixed', left: 0, right: 0, top: altoVisible.arriba, height: altoVisible.alto }
+          : undefined
+      }
       className={cn(
         'flex flex-col gap-3',
         soloWhatsapp

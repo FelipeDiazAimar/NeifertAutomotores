@@ -31,6 +31,8 @@
   <symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l8.6-8.6a4 4 0 0 1 5.7 5.7l-8.6 8.6a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.5 21.7a.5.5 0 0 0 .9 0L22 2.5a.5.5 0 0 0-.6-.6L2.3 8.5a.5.5 0 0 0 0 .9l7.9 3.2a2 2 0 0 1 1.1 1.1z"/><path d="m21.9 2.1-11 10.9"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.2 7.8-2.1 6.3-6.3 2.1 2.1-6.3z"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5Z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
@@ -117,6 +119,12 @@
           <div class="tel-menu" id="telMenu" role="menu" hidden>
             <button type="button" role="menuitemcheckbox" aria-checked="false" data-act="avisos-tel" id="telAvisos">Notificaciones<span class="tel-switch" aria-hidden="true"></span></button>
             <button type="button" role="menuitem" data-act="instalar-app" id="telInstalar">Agregar a la pantalla de inicio</button>
+            <button type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-act="tema-tel" id="telTema">Tema<span class="tel-valor" id="telTemaValor"></span></button>
+            <div class="tel-sub" id="telTemas" hidden>
+              <button type="button" role="menuitemradio" aria-checked="false" data-tema-tel="sistema">Sistema</button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-tema-tel="light">Claro</button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-tema-tel="dark">Oscuro</button>
+            </div>
             <button type="button" role="menuitem" data-act="cerrar-sesion-tel" class="tel-salir">Cerrar sesión</button>
           </div>
         </div>

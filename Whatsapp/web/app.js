@@ -584,6 +584,7 @@ function filaChat(c) {
  * vuelven a cargar las fotos y no parpadea al volver de un chat o cuando llega un mensaje.
  */
 function pintar(contenedor, html) {
+  if (Array.isArray(html)) return pintarPartes(contenedor, html)
   const plantilla = document.createElement('template')
   plantilla.innerHTML = html
   // Cada fila se reconoce por su chat / mensaje: si cambió algo, se corrige en el lugar.
@@ -599,6 +600,32 @@ function pintar(contenedor, html) {
     if (viejo) return igualar(viejo, n)
     nuevos.push(n)
     return n
+  })
+  if (final.length !== contenedor.children.length || final.some((n, i) => n !== contenedor.children[i])) contenedor.replaceChildren(...final)
+  return nuevos
+}
+
+/*
+ * Lo mismo que pintar, para listas largas (la de chats): cada fila llega como texto y se
+ * compara con el texto con que se dibujó la vez anterior. Las que no cambiaron no se vuelven
+ * a leer ni a armar: con cientos de chats, armarlas todas trababa la animación al entrar o
+ * salir de un chat (con la búsqueda, que deja pocas filas, andaba bien).
+ */
+const claveDeHtml = (h) => /data-chat="([^"]*)"/.exec(h)?.[1] || /data-act="([^"]*)"/.exec(h)?.[1] || h
+function pintarPartes(contenedor, partes) {
+  const viejos = new Map()
+  for (const el of contenedor.children) if (el.__html) viejos.set(claveDeHtml(el.__html), el)
+  const nuevos = []
+  const final = partes.map((h) => {
+    const viejo = viejos.get(claveDeHtml(h))
+    if (viejo && viejo.__html === h) return viejo
+    const plantilla = document.createElement('template')
+    plantilla.innerHTML = h
+    const n = plantilla.content.firstElementChild
+    const el = viejo ? igualar(viejo, n) : n
+    el.__html = h
+    if (!viejo) nuevos.push(el)
+    return el
   })
   if (final.length !== contenedor.children.length || final.some((n, i) => n !== contenedor.children[i])) contenedor.replaceChildren(...final)
   return nuevos
@@ -697,8 +724,11 @@ function renderList() {
   }
   const res = resultadosHtml()
   // Con búsqueda activa, "sin chats" no es un vacío: los mensajes pueden coincidir igual.
-  const cuerpo = filas.length ? filas.map(filaChat).join('') : q && res ? '' : `<div class="empty">${vacio}</div>`
-  pintar($('#chatList'), filaArchivados + cuerpo + res)
+  const cuerpo = filas.length ? filas.map((c) => filaChat(c).trim()) : q && res ? [] : [`<div class="empty">${vacio}</div>`]
+  // Los resultados de mensajes pueden ser varios elementos: se separan para pintarlos de a uno.
+  const plantillaRes = document.createElement('template')
+  plantillaRes.innerHTML = res
+  pintar($('#chatList'), [filaArchivados, ...cuerpo, ...[...plantillaRes.content.children].map((e) => e.outerHTML)].filter(Boolean))
   if (!precargaLanzada && state.chats.size && state.conn.conexion === 'conectado') {
     precargaLanzada = true
     setTimeout(precargarChats, 1500)
@@ -978,7 +1008,9 @@ async function abrirChat(id) {
   for (const s of ['#convHead', '#messages', '#composer']) $(s).hidden = false
   actualizarBajar()
   renderRespuesta()
-  renderList()
+  // La lista (solo cambia qué fila está marcada) se repinta cuando el chat ya entró.
+  if (transicion()) setTimeout(() => state.activo === id && renderList(), 400)
+  else renderList()
   renderHead()
   renderComposer()
   // En un grupo, debajo del nombre van los integrantes (como en WhatsApp).
@@ -1125,6 +1157,9 @@ function nombresIntegrantes(lista) {
 function subtituloChat(c) {
   const actividad = actividadDe(c.id)
   if (actividad) return `<span class="estado-escribiendo">${actividad}</span>`
+  // Celular: quién más tiene abierto el chat va debajo del nombre (arriba no hay lugar).
+  const otros = matchMedia('(max-width: 720px)').matches && !sesion.login && !sinServidor() ? otrosEnChat(c.id) : []
+  if (otros.length) return `<span class="estado-equipo">${esc(nombresLista(otros))} ${otros.length === 1 ? 'también está en este chat' : 'también están en este chat'}</span>`
   const p = state.presencias.get(c.id)
   if (p && ['available', 'composing', 'recording', 'paused'].includes(p.estado)) return '<span class="estado-en-linea">en línea</span>'
   if (p?.visto) return `<span class="tnum">últ. vez ${diaDe(p.visto).toLowerCase()} a las ${hora(p.visto)}</span>`
@@ -1269,9 +1304,17 @@ function irAbajo() {
   actualizarBajar()
 }
 
+addEventListener('resize', () => actualizarBajar()) // teclado que abre o cierra
 function actualizarBajar() {
   const btn = $('#bajar')
   btn.hidden = !state.activo || state.pegadoAbajo
+  // Siempre arriba de lo que haya debajo de los mensajes (respuesta y barra de escribir):
+  // con una medida fija tapaba la ✕ de la respuesta en el celular.
+  const mensajes = $('#messages')
+  if (!btn.hidden && mensajes) {
+    const panel = $('#convPane').getBoundingClientRect()
+    btn.style.bottom = `${Math.round(panel.bottom - mensajes.getBoundingClientRect().bottom + 14)}px`
+  }
   const cnt = btn.querySelector('.cnt')
   cnt.hidden = !state.nuevosAbajo
   cnt.textContent = state.nuevosAbajo
@@ -1828,6 +1871,7 @@ window.addEventListener('message', async (e) => {
   if (tipo === 'nf-wa:tema') {
     if (e.data.tema !== 'dark' && e.data.tema !== 'light') return
     document.documentElement.dataset.theme = e.data.tema
+    if (['sistema', 'light', 'dark'].includes(e.data.modo)) temaModo = e.data.modo
     syncTema()
   } else if (tipo === 'nf-wa:modo-tel' && (await delCrm(e))) {
     // CRM en el celular, solo WhatsApp: sin pestañas arriba, así que se va directo a los chats.
@@ -2701,6 +2745,25 @@ function burbujaEnlace(f, l) {
   </li>`
 }
 
+/** Enlace en la galería del celular, como WhatsApp: tarjeta con el sitio y abajo el mensaje. */
+function tarjetaEnlace(l) {
+  const href = l.url.startsWith('www.') ? `https://${l.url}` : l.url
+  let dominio = l.url
+  try {
+    dominio = new URL(href).hostname
+  } catch {
+    // URL rara: se muestra tal cual vino.
+  }
+  const texto = l.texto && sinFormato(l.texto).trim() !== l.url ? sinFormato(l.texto).trim() : ''
+  return `<li class="enl-card">
+    <a class="enl-sitio" href="${esc(href)}" target="_blank" rel="noopener noreferrer">
+      <span class="enl-ico">${ic('compass')}</span>
+      <span class="enl-datos"><b>${esc(dominio.replace(/^www\./, ''))}</b><span class="enl-url">${esc(l.url)}</span><span class="enl-dom">${esc(dominio)}</span></span>
+    </a>
+    <button class="enl-ver" data-act="info-ver-msg" data-msg="${esc(l.id)}"><span>${texto ? esc(texto) : 'Ver mensaje'}</span>${ic('chev')}</button>
+  </li>`
+}
+
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
 function mesDe(ts) {
   const d = new Date(ts * 1000) // ts en segundos, como todo el panel
@@ -2763,7 +2826,8 @@ function vistaArchivosTel(f) {
 
   let cuerpo
   if (info.tab === 'enlaces') {
-    cuerpo = `<ul class="info-archivos">${f.enlaces.map((l) => burbujaEnlace(f, l)).join('')}</ul>`
+    cuerpo = porMes(f.enlaces, tarjetaEnlace)
+      .map(({ mes, celdas }) => `<h4 class="gal-mes">${mes}</h4><ul class="gal-enlaces">${celdas.join('')}</ul>`).join('')
   } else if (info.tab === 'documentos') {
     cuerpo = porMes(f.media.documentos, (m) => filaDocumento(f, m))
       .map(({ mes, celdas }) => `<h4 class="gal-mes">${mes}</h4><ul class="gal-docs">${celdas.join('')}</ul>`).join('')
@@ -3123,6 +3187,7 @@ function renderRespuesta() {
     return
   }
   box.innerHTML = `${citaHtml(m, { boton: false })}<button class="icon-btn" data-act="cancelar-respuesta" aria-label="Cancelar respuesta">${ic('x')}</button>`
+  requestAnimationFrame(actualizarBajar)
   box.hidden = false
 }
 
@@ -4521,8 +4586,13 @@ function esOscuro() {
   const t = document.documentElement.dataset.theme
   return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
 }
+// Lo elegido en "Tema" (menú •••): 'sistema' sigue al teléfono.
+let temaModo = 'sistema'
 function syncTema() {
   $$('[data-act="theme"]').forEach((b) => (b.innerHTML = ic(esOscuro() ? 'sun' : 'moon')))
+  const valor = document.getElementById('telTemaValor')
+  if (valor) valor.textContent = { sistema: 'Sistema', light: 'Claro', dark: 'Oscuro' }[temaModo]
+  document.querySelectorAll('[data-tema-tel]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.temaTel === temaModo)))
 }
 
 async function sincronizar() {
@@ -4915,6 +4985,15 @@ document.addEventListener('click', async (e) => {
       cerrarInfo()
       $('[data-act="buscar-chat"]')?.click()
       break
+    case 'info-ver-msg': {
+      // Cierra la ficha (y la galería) y lleva al mensaje en el chat.
+      const id = t.dataset.msg
+      const pasos = (history.state?.nfGaleria ? 1 : 0) + (history.state?.nfInfo ? 1 : 0)
+      if (pasos) history.go(-pasos)
+      else cerrarInfo({ animar: true })
+      setTimeout(() => irAMensaje(id), 320)
+      break
+    }
     case 'info-archivos':
       marcarEnHistorial({ nfGaleria: true })
       info.vista = 'media'
@@ -5215,6 +5294,7 @@ setInterval(() => {
 // Embebido manda el tema del CRM (llega por mensaje); suelto, el que eligió la persona.
 const tema = EMBEBIDO ? null : leerLocal('wa-tema', null)
 if (tema) document.documentElement.dataset.theme = tema
+if (tema === 'light' || tema === 'dark') temaModo = tema
 document.documentElement.classList.toggle('embebido', EMBEBIDO)
 syncTema()
 setView('inbox')
@@ -5232,12 +5312,30 @@ $('#telMas').addEventListener('click', (e) => {
   $('#telMas').setAttribute('aria-expanded', String(!menu.hidden))
 })
 document.addEventListener('click', (e) => {
+  // "Tema" despliega Claro / Oscuro dentro del mismo menú (el menú queda abierto).
+  if (e.target.closest('[data-act="tema-tel"]')) {
+    const sub = $('#telTemas')
+    sub.hidden = !sub.hidden
+    $('#telTema').setAttribute('aria-expanded', String(!sub.hidden))
+    return
+  }
+  const elegido = e.target.closest('[data-tema-tel]')?.dataset.temaTel
+  if (elegido) {
+    temaModo = elegido
+    if (elegido === 'sistema') delete document.documentElement.dataset.theme // sigue al teléfono
+    else document.documentElement.dataset.theme = elegido
+    if (EMBEBIDO) avisarAlCrm({ tipo: 'nf-wa:tema-elegido', tema: elegido }) // el CRM lo guarda y lo recuerda
+    else guardarLocal('wa-tema', elegido === 'sistema' ? null : elegido)
+    syncTema()
+  }
   if (e.target.closest('[data-act="cerrar-sesion-tel"]')) avisarAlCrm({ tipo: 'nf-wa:cerrar-sesion' })
   if (e.target.closest('[data-act="avisos-tel"]')) avisarAlCrm({ tipo: 'nf-wa:avisos', activar: $('#telAvisos').getAttribute('aria-checked') !== 'true' })
   if (e.target.closest('[data-act="instalar-app"]')) avisarAlCrm({ tipo: 'nf-wa:instalar' })
   if (!$('#telMenu').hidden) {
     $('#telMenu').hidden = true
     $('#telMas').setAttribute('aria-expanded', 'false')
+    $('#telTemas').hidden = true
+    $('#telTema').setAttribute('aria-expanded', 'false')
   }
 })
 
