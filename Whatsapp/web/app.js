@@ -4290,22 +4290,24 @@ if (SISTEMA === 'ios') {
     $('#infoPane').before(fondo)
     a.fondo = fondo
   }
-  const pintarArrastre = (a, dx) => {
-    const p = Math.min(1, dx / ancho())
-    pantallaDe(a.objetivo).style.transform = `translateX(${dx}px)`
+  // Solo se tocan transform y opacity de capas propias, una vez por cuadro.
+  const pintarArrastre = (a) => {
+    a.cuadro = 0
+    const p = Math.min(1, a.dx / ancho())
+    a.pantalla.style.transform = `translateX(${a.dx}px)`
     if (a.fondo) a.fondo.style.transform = `translateX(${-30 * (1 - p)}%)`
-    if (a.objetivo === 'chat') {
-      $('.list-pane').style.transform = `translateX(${-30 * (1 - p)}%)`
-      $('#viewInbox').style.setProperty('--sombra', String(1 - p))
+    if (a.sombra) {
+      a.lista.style.transform = `translateX(${-30 * (1 - p)}%)`
+      a.sombra.style.opacity = String(1 - p)
     }
   }
   const limpiar = (a) => {
     a.fondo?.remove()
-    for (const el of [pantallaDe(a.objetivo), $('.list-pane')]) {
+    a.sombra?.remove()
+    for (const el of [a.pantalla, a.lista]) {
       el.style.transition = ''
       el.style.transform = ''
     }
-    $('#viewInbox').style.removeProperty('--sombra')
     $('#viewInbox').classList.remove('arrastrando')
   }
   document.addEventListener('touchstart', (e) => {
@@ -4328,16 +4330,23 @@ if (SISTEMA === 'ios') {
       if (a.eje === 'y') return (arr = null)
       if (a.objetivo === 'busqueda') return
       document.activeElement?.blur?.()
-      $('#viewInbox').classList.add('arrastrando')
+      a.pantalla = pantallaDe(a.objetivo)
+      a.lista = $('.list-pane')
       if (a.objetivo === 'galeria') ponerFondo(a)
-      for (const el of [pantallaDe(a.objetivo), $('.list-pane')]) el.style.transition = 'none'
+      if (a.objetivo === 'chat') {
+        a.sombra = document.createElement('div')
+        a.sombra.className = 'sombra-arrastre'
+        a.pantalla.before(a.sombra)
+        $('#viewInbox').classList.add('arrastrando')
+      }
+      for (const el of [a.pantalla, a.lista]) el.style.transition = 'none'
     }
     e.preventDefault()
     const ahora = performance.now()
     a.v = (Math.max(0, dx) - a.dx) / Math.max(1, ahora - a.ts) // px por ms
     a.ts = ahora
     a.dx = Math.max(0, dx)
-    if (a.objetivo !== 'busqueda') pintarArrastre(a, a.dx)
+    if (a.objetivo !== 'busqueda' && !a.cuadro) a.cuadro = requestAnimationFrame(() => arr === a && pintarArrastre(a))
   }, { passive: false })
   const soltar = () => {
     const a = arr
@@ -4348,21 +4357,20 @@ if (SISTEMA === 'ios') {
       if (volver) $('.buscar-atras')?.click()
       return
     }
+    cancelAnimationFrame(a.cuadro)
     const curva = `transform 0.3s ${CURVA_IOS}`
-    const pantalla = pantallaDe(a.objetivo)
-    const lista = $('.list-pane')
-    const inbox = $('#viewInbox')
-    inbox.classList.remove('arrastrando') // la sombra vuelve a tener transición
+    const { pantalla, lista } = a
     pantalla.style.transition = curva
     pantalla.style.transform = volver ? 'translateX(100%)' : 'translateX(0)'
     if (a.fondo) {
       a.fondo.style.transition = curva
       a.fondo.style.transform = volver ? 'none' : 'translateX(-30%)'
     }
-    if (a.objetivo === 'chat') {
+    if (a.sombra) {
       lista.style.transition = curva
       lista.style.transform = volver ? 'translateX(0)' : 'translateX(-30%)'
-      inbox.style.setProperty('--sombra', volver ? '0' : '1')
+      a.sombra.style.transition = `opacity 0.3s ${CURVA_IOS}`
+      a.sombra.style.opacity = volver ? '0' : '1'
     }
     setTimeout(() => {
       // Ya quedó en su lugar: se cierra sin otra animación encima.

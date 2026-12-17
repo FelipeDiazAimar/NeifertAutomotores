@@ -1326,10 +1326,12 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
   .inbox::before { will-change: opacity; }
 }
 
-/* Deslizar para volver (iPhone): la sombra sobre la lista sigue al dedo. */
+/* Deslizar para volver (iPhone): la sombra sobre la lista sigue al dedo. Es una capa propia a
+   la que se le cambia la opacidad: con una variable en .inbox el iPhone recalculaba los estilos
+   de toda la lista y el chat en cada cuadro del arrastre (eso lo trababa). */
 @media (max-width: 720px) {
-  .inbox.open::before { opacity: var(--sombra, 1); }
-  .inbox.arrastrando::before { transition: none !important; }
+  .inbox.arrastrando::before { visibility: hidden; transition: none !important; }
+  .sombra-arrastre { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: rgba(0, 0, 0, 0.28); will-change: opacity; }
   .sin-anim .info-pane { animation: none !important; }
 }
 
