@@ -445,20 +445,29 @@ export default function WhatsappPage() {
       // Solo se habla con el panel, y solo con el que está en este iframe.
       if (e.origin !== origenRef.current || e.source !== iframeRef.current?.contentWindow || e.data?.origen !== 'nf-wa') return
       const { tipo } = e.data
+      // Sesión vencida: al inicio de sesión, y después de entrar se vuelve al WhatsApp. En la
+      // app instalada no hay otra pantalla desde donde volver a entrar.
+      const aIniciarSesion = async () => {
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {}) // solo este dispositivo
+        navigate('/crm/login', { replace: true, state: { from: { pathname: '/crm/whatsapp' } } })
+      }
       if (tipo === 'nf-wa:pedir-token') {
         const token = await tokenActual()
-        if (!token) return setError('Tu sesión del CRM venció. Volvé a iniciar sesión.')
+        if (!token) return aIniciarSesion()
         enviar({ tipo: 'nf-wa:token', token })
       } else if (tipo === 'nf-wa:listo' || tipo === 'nf-wa:sin-sesion') {
         setListo(true)
         if (tipo === 'nf-wa:listo') setError('')
-        else setEstado(null)
+        else {
+          setEstado(null)
+          // El panel ya probó renovar la sesión con el CRM y no pudo.
+          if (APP_INSTALADA || !(await tokenActual())) return aIniciarSesion()
+        }
       } else if (tipo === 'nf-wa:instalar') {
         // Android: ventana del sistema. iPhone: no se puede desde la página, el panel muestra los pasos.
         if (!(await instalarApp())) enviar({ tipo: 'nf-wa:instalar-ayuda' })
       } else if (tipo === 'nf-wa:cerrar-sesion') {
-        await supabase.auth.signOut()
-        navigate('/crm/login', { replace: true })
+        await aIniciarSesion()
       } else if (tipo === 'nf-wa:avisos') {
         // Interruptor de notificaciones del menú "•••": el permiso y la suscripción son del CRM.
         enviar({ tipo: 'nf-wa:avisos-estado', ...(await cambiarAvisos(!!e.data.activar)) })

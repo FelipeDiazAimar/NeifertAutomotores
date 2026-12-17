@@ -41,7 +41,7 @@ export default function AppMobileSidebar() {
   const items = cargando ? NAV : NAV.filter((n) => !n.vista || vistas.includes(n.vista))
 
   async function salir() {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' }) // solo este dispositivo: la web y la app instalada siguen cada una con su sesión
     setOpen(false)
     navigate('/crm/login', { replace: true })
   }

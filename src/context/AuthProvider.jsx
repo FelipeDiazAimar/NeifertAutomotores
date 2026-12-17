@@ -102,7 +102,7 @@ export function AuthProvider({ children }) {
       setProfile(null)
       return
     }
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' }) // solo este dispositivo: la web y la app instalada siguen cada una con su sesión
   }, [])
 
   const value = {
