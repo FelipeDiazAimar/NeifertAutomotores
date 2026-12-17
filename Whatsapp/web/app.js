@@ -2328,9 +2328,22 @@ function fichaDebajo() {
   fondo.className = 'info-pane info-fondo'
   fondo.setAttribute('aria-hidden', 'true')
   fondo.innerHTML = vistaFicha(info.ficha)
-  fondo.querySelector('#crmBloque')?.removeAttribute('id')
   $('#infoPane').before(fondo)
+  renderCrm() // el único #crmBloque en pantalla es el de la copia: queda igual a la ficha real
+  fondo.querySelector('#crmBloque')?.setAttribute('id', 'crmBloqueCopia')
   return fondo
+}
+
+/** Al terminar de volver, la copia pasa a ser la ficha: nada se redibuja (ni salta ni titila). */
+function adoptarFicha(fondo) {
+  const pane = $('#infoPane')
+  info.vista = 'ficha'
+  fondo.querySelector('#crmBloqueCopia')?.setAttribute('id', 'crmBloque')
+  pane.replaceChildren(...fondo.childNodes)
+  pane.scrollTop = 0
+  pane.dataset.vista = `ficha:${info.tab}:${info.ficha.id}`
+  fondo.remove()
+  renderInfo() // misma vista: corrige en el lugar y pone al día el bloque del CRM
 }
 
 /** Galería → ficha como en WhatsApp: la galería sale a la derecha y la ficha aparece debajo. */
@@ -2343,8 +2356,7 @@ function volverDeGaleria() {
   fondo.animate([{ transform: 'translateX(-30%)' }, { transform: 'none' }], curva)
   const a = pane.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], { ...curva, fill: 'forwards' })
   a.onfinish = () => {
-    renderInfo()
-    fondo.remove()
+    adoptarFicha(fondo)
     a.cancel()
   }
 }
@@ -4386,10 +4398,8 @@ if (SISTEMA === 'ios') {
       // Ya quedó en su lugar: se cierra sin otra animación encima.
       const raiz = document.documentElement
       raiz.classList.add('sin-anim')
-      if (volver && a.objetivo === 'galeria') {
-        info.vista = 'ficha'
-        renderInfo()
-      } else if (volver) a.objetivo === 'info' ? cerrarInfo() : cerrarChat()
+      if (volver && a.objetivo === 'galeria') adoptarFicha(a.fondo)
+      else if (volver) a.objetivo === 'info' ? cerrarInfo() : cerrarChat()
       limpiar(a)
       requestAnimationFrame(() => requestAnimationFrame(() => raiz.classList.remove('sin-anim')))
     }, 310)
