@@ -10,8 +10,6 @@ const NUBE = location.pathname.startsWith('/wa-lectura/')
 // Celular: estilo de la app de WhatsApp de cada sistema (ver whatsapp.css, .ios / .android).
 const SISTEMA = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : ''
 if (SISTEMA) document.documentElement.classList.add(SISTEMA)
-// Sin esto Safari no aplica :active al tocar (los botones no responden al dedo).
-document.addEventListener('touchstart', () => {}, { passive: true })
 // Celular: buscador corto como la app. iPhone: barra fija arriba y título grande que se va con la lista.
 if (matchMedia('(max-width: 720px)').matches) {
   const buscador = document.getElementById('search') // el script va al final del body: ya existe
@@ -631,6 +629,23 @@ function parchar(contenedor, html) {
   igualarHijos(contenedor, plantilla.content)
 }
 
+/* Fila tocada: como en el iPhone, se marca si el dedo se queda quieto un instante. Con
+   :active se marcaba apenas se apoyaba el dedo y al deslizar la lista las filas titilaban. */
+let filaPulsada = null
+let pulsoTimer = 0
+const soltarFila = () => {
+  clearTimeout(pulsoTimer)
+  filaPulsada?.classList.remove('pulsada')
+  filaPulsada = null
+}
+document.addEventListener('pointerdown', (e) => {
+  const fila = e.pointerType !== 'mouse' && e.target.closest?.('#chatList .row')
+  if (!fila) return
+  soltarFila()
+  pulsoTimer = setTimeout(() => (filaPulsada = fila).classList.add('pulsada'), 70)
+}, { passive: true })
+for (const ev of ['pointerup', 'pointercancel', 'scroll']) document.addEventListener(ev, () => setTimeout(soltarFila, ev === 'pointerup' ? 120 : 0), { passive: true, capture: true })
+
 /** Curva de iOS para entrar y salir de pantallas. */
 const CURVA_IOS = 'cubic-bezier(0.32, 0.72, 0, 1)'
 const conMovimiento = () => matchMedia('(max-width: 720px)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -674,6 +689,10 @@ function renderList() {
   // Con búsqueda activa, "sin chats" no es un vacío: los mensajes pueden coincidir igual.
   const cuerpo = filas.length ? filas.map(filaChat).join('') : q && res ? '' : `<div class="empty">${vacio}</div>`
   pintar($('#chatList'), filaArchivados + cuerpo + res)
+  if (!precargaLanzada && state.chats.size && state.conn.conexion === 'conectado') {
+    precargaLanzada = true
+    setTimeout(precargarChats, 1500)
+  }
 
   // Para una bandeja de trabajo no se esconde nada: el total de la pestaña cuenta también
   // los chats silenciados (silenciar solo apaga los avisos), igual que el filtro "No leídos".
@@ -896,20 +915,11 @@ async function arrancarNube() {
 }
 
 let turnoAbrir = 0
-/**
- * Celular: durante el paso lista ⇄ chat se ven los dos paneles, uno encima del otro (ver
- * whatsapp.css). Devuelve false si no hay animación (PC, o el sistema pide menos movimiento).
- */
-let transTimer
-function transicion(clase) {
-  const v = $('#viewInbox')
-  if (!matchMedia('(max-width: 720px)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return false
-  clearTimeout(transTimer)
-  v.classList.remove('entrando', 'saliendo')
-  void v.offsetWidth // reinicia la animación si se toca rápido
-  v.classList.add(clase)
-  transTimer = setTimeout(() => v.classList.remove(clase), 380)
-  return true
+// Entrar y salir de un chat se anima solo con CSS (transiciones en .inbox.open). Esto dice si
+// hay animación (no en la PC ni si el sistema pide menos movimiento), para esperar a que
+// termine antes de vaciar el chat que sale.
+function transicion() {
+  return conMovimiento()
 }
 async function abrirChat(id) {
   const chat = state.chats.get(id)
@@ -933,8 +943,8 @@ async function abrirChat(id) {
   const pedido = pedirPagina(id).then((r) => ((llego = true), r))
   // Si ya se abrió en esta sesión, entra con eso. Si no, se espera un instante a los
   // mensajes para que no entre el fondo vacío y después los mensajes.
-  const previo = leidosEnSesion.get(id)
-  if (!previo) await Promise.race([pedido, new Promise((r) => setTimeout(r, 200))])
+  const previo = leidosEnSesion.get(id) || precargados.get(id)
+  if (!previo) await Promise.race([pedido, new Promise((r) => setTimeout(r, 300))])
   if (turno !== turnoAbrir || negado) return // mientras esperaba se tocó otro chat
   state.activo = id
   state.mensajes = new Map()
@@ -953,7 +963,7 @@ async function abrirChat(id) {
   cerrarMenu()
   detenerAudios()
   $('#viewInbox').classList.add('open')
-  transicion('entrando')
+  transicion()
   $('#convEmpty').hidden = true
   for (const s of ['#convHead', '#messages', '#composer']) $(s).hidden = false
   actualizarBajar()
@@ -972,7 +982,11 @@ async function abrirChat(id) {
     state.hayAnteriores = previo.hayAnteriores
     prepararSinLeer()
     renderMensajes()
-  } else if (!llego) $('#msgList').innerHTML = '<div class="sys">Cargando mensajes…</div>'
+  } else if (!llego) {
+    // "Cargando…" solo si tarda: si llega enseguida no aparece ni un instante.
+    $('#msgList').innerHTML = ''
+    setTimeout(() => !llego && state.activo === id && turno === turnoAbrir && ($('#msgList').innerHTML = '<div class="sys">Cargando mensajes…</div>'), 500)
+  }
   if (!sinServidor()) {
     api(`/api/chats/${enc(id)}/presencia`, { method: 'POST' })
       .then((p) => p && state.activo === id && onPresencia({ chatId: id, ...p }))
@@ -1001,6 +1015,24 @@ async function abrirChat(id) {
   renderMensajes()
   if (guardado) $('#msgList').insertAdjacentHTML('afterbegin', '<div class="aviso-lectura">Solo lectura: son los mensajes que ya estaban cargados. Lo nuevo aparece cuando vuelva el servidor.</div>')
   else if (!sinServidor() && (await permiso) && state.activo === id) marcarLeido(id)
+}
+
+/*
+ * Como la app, que ya tiene los chats en el teléfono: la última página de los primeros chats
+ * de la lista se pide de a una en segundo plano. Al tocar uno entra ya dibujado y después se
+ * pone al día con lo que haya llegado. Solo en el celular, con servidor y sin pisar nada.
+ */
+const precargados = new Map() // chatId → { mensajes, hayAnteriores }
+let precargaLanzada = false
+async function precargarChats() {
+  if (sinServidor() || NUBE || !esPantallaCelular()) return
+  const ids = [...$('#chatList').querySelectorAll('[data-chat]')].slice(0, 15).map((el) => el.dataset.chat)
+  for (const id of ids) {
+    if (leidosEnSesion.has(id) || precargados.has(id) || id === state.activo) continue
+    const { pagina } = await pedirPagina(id)
+    if (pagina) precargados.set(id, pagina)
+    await new Promise((r) => setTimeout(r, 150)) // sin apurar al servidor
+  }
 }
 
 /** Última página de mensajes de un chat. Nunca falla: el error vuelve en { err }. */
@@ -4107,7 +4139,7 @@ function cerrarChat() {
   state.activo = null
   state.mensajes = new Map()
   state.respondiendo = null
-  const anima = transicion('saliendo')
+  const anima = transicion()
   $('#viewInbox').classList.remove('open')
   // Mientras el chat sale deslizándose se sigue viendo (no el panel vacío).
   const vaciar = () => {
@@ -5220,6 +5252,71 @@ $('#lightbox').addEventListener('pointerup', (e) => {
     }
   } else visorToque.ultimo = ahora
 })
+
+/*
+ * Deslizar un mensaje hacia la derecha lo responde, como en WhatsApp: la burbuja acompaña al
+ * dedo (con freno al pasar el tope), a la izquierda aparece la flecha de responder, al llegar
+ * vibra (Android) y al soltar queda la respuesta armada con el teclado abierto.
+ */
+const TOPE_RESPONDER = 64
+let arrastreResp = null
+function soltarArrastreResp() {
+  const a = arrastreResp
+  arrastreResp = null
+  if (!a?.icono) return
+  a.burbuja.style.transition = `transform 0.28s ${CURVA_IOS}`
+  a.burbuja.style.transform = ''
+  a.icono.style.transition = 'opacity 0.2s, transform 0.2s'
+  a.icono.style.opacity = '0'
+  setTimeout(() => {
+    a.icono.remove()
+    a.burbuja.style.transition = ''
+  }, 300)
+  if (a.dx >= TOPE_RESPONDER * 0.85 && state.mensajes.has(a.id)) {
+    state.respondiendo = a.id
+    renderRespuesta()
+    $('#msgInput')?.focus() // dentro del toque: el iPhone abre el teclado
+  }
+}
+document.addEventListener('touchstart', (e) => {
+  arrastreResp = null
+  if (e.touches.length !== 1 || seleccion.activa || sinServidor() || !esPantallaCelular()) return
+  const burbuja = e.target.closest?.('#messages .msg')
+  const m = burbuja && state.mensajes.get(burbuja.dataset.id)
+  if (!m || m.sofia || m.tipo === 'sistema' || m.tipo === 'desconocido') return
+  const t = e.touches[0]
+  arrastreResp = { burbuja, id: m.id, x: t.clientX, y: t.clientY, dx: 0, eje: null, icono: null, vibro: false }
+}, { passive: true })
+document.addEventListener('touchmove', (e) => {
+  const a = arrastreResp
+  if (!a) return
+  const t = e.touches[0]
+  const dx = t.clientX - a.x
+  const dy = t.clientY - a.y
+  if (!a.eje) {
+    if (Math.hypot(dx, dy) < 8) return
+    a.eje = dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.3 ? 'x' : 'y'
+    if (a.eje === 'y') return (arrastreResp = null) // es scroll: no se toca nada
+    const r = a.burbuja.getBoundingClientRect()
+    a.icono = Object.assign(document.createElement('span'), { className: 'resp-icono', innerHTML: ic('reply') })
+    a.icono.style.top = `${r.top + r.height / 2}px`
+    a.base = Math.max(10, r.left - 36)
+    document.body.append(a.icono)
+    a.burbuja.style.transition = 'none'
+  }
+  e.preventDefault()
+  a.dx = Math.max(0, dx < TOPE_RESPONDER ? dx : TOPE_RESPONDER + (dx - TOPE_RESPONDER) * 0.2)
+  const p = Math.min(1, a.dx / TOPE_RESPONDER)
+  a.burbuja.style.transform = `translateX(${a.dx}px)`
+  a.icono.style.left = `${a.base + a.dx * 0.45}px`
+  a.icono.style.opacity = String(p)
+  a.icono.style.transform = `translateY(-50%) scale(${0.5 + p * 0.5})`
+  const listo = a.dx >= TOPE_RESPONDER * 0.85
+  a.icono.classList.toggle('listo', listo)
+  if (listo && !a.vibro) navigator.vibrate?.(10)
+  a.vibro = listo
+}, { passive: false })
+for (const tipo of ['touchend', 'touchcancel']) document.addEventListener(tipo, soltarArrastreResp, { passive: true })
 
 /*
  * Celular: mantener apretado un mensaje abre sus opciones (reacciones, responder, copiar…) y

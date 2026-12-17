@@ -894,12 +894,6 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
   /* Como el iPhone: el chat entra por encima desde la derecha y la lista se corre un poco a la
      izquierda y se oscurece; al volver, al revés. Los dos paneles comparten la celda. */
   .inbox > .list-pane, .inbox > .conv-pane { grid-area: 1 / 1; }
-  .inbox.entrando .list-pane, .inbox.saliendo .conv-pane { display: flex; }
-  .inbox.entrando .conv-pane, .inbox.saliendo .conv-pane { z-index: 2; box-shadow: -8px 0 24px -12px rgba(0, 0, 0, 0.5); }
-  .inbox.entrando .conv-pane { animation: nf-entra-der 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .inbox.entrando .list-pane { animation: nf-lista-sale 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
-  .inbox.saliendo .conv-pane { animation: nf-sale-der 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; pointer-events: none; }
-  .inbox.saliendo .list-pane { animation: nf-lista-vuelve 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .inbox, .conv-pane { overflow: hidden; }
 
   #focoFondo { animation: nf-aparece 0.18s ease-out; }
@@ -926,8 +920,6 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
   .info-pane:not([hidden]) { animation: nf-entra-der 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
 
   /* Toques: la fila y los botones responden al dedo. */
-  #chatList [data-chat] { transition: background-color 0.15s; }
-  #chatList [data-chat]:active { background: var(--hover); }
   .composer .icon-btn, .composer .send, .lb-atras, .lb-bajar { transition: transform 0.12s; }
   .composer .icon-btn:active, .composer .send:active { transform: scale(0.88); }
 }
@@ -1219,8 +1211,6 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
    scroll y se volvía a armar al salir del chat, y eso se veía como un parpadeo. */
 @media (max-width: 720px) {
   .inbox > .list-pane, .inbox > .conv-pane { grid-area: 1 / 1; }
-  .inbox.open .list-pane { display: flex; visibility: hidden; }
-  .inbox.open.entrando .list-pane { visibility: visible; }
 }
 /* iPhone: la barra de arriba sin desenfoque (manchaba el "+" de verde y el "•••") y el
    "Chats" grande con aire debajo de la barra (la barra se monta 5vw sobre la lista). */
@@ -1254,29 +1244,12 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 @keyframes nf-sombra-entra { from { opacity: 0; } to { opacity: 1; } }
 @keyframes nf-sombra-sale { from { opacity: 1; } to { opacity: 0; } }
 @media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
-  .inbox { position: relative; }
-  .inbox > .list-pane, .inbox > .conv-pane { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-  .inbox.entrando > .list-pane, .inbox.entrando > .conv-pane,
-  .inbox.saliendo > .list-pane, .inbox.saliendo > .conv-pane { will-change: transform; }
-  .inbox.entrando .conv-pane { animation: nf-entra-der 0.36s cubic-bezier(0.32, 0.72, 0, 1); }
-  .inbox.entrando .list-pane { animation: nf-lista-sale 0.36s cubic-bezier(0.32, 0.72, 0, 1) forwards; }
-  .inbox.saliendo .conv-pane { animation: nf-sale-der 0.36s cubic-bezier(0.32, 0.72, 0, 1) forwards; }
-  .inbox.saliendo .list-pane { animation: nf-lista-vuelve 0.36s cubic-bezier(0.32, 0.72, 0, 1); }
-  .inbox.entrando::before, .inbox.saliendo::before {
-    content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: rgba(0, 0, 0, 0.28);
-    grid-area: 1 / 1;
-  }
-  .inbox.entrando::before { animation: nf-sombra-entra 0.36s cubic-bezier(0.32, 0.72, 0, 1) forwards; }
-  .inbox.saliendo::before { animation: nf-sombra-sale 0.36s cubic-bezier(0.32, 0.72, 0, 1) forwards; }
-  .info-pane:not([hidden]) { animation: nf-entra-der 0.36s cubic-bezier(0.32, 0.72, 0, 1); will-change: transform; }
+  .info-pane:not([hidden]) { animation: nf-entra-der 0.36s cubic-bezier(0.32, 0.72, 0, 1); }
 
   /* Toques: en el iPhone lo tocado se ilumina al instante y se apaga suave al soltar. */
-  .modo-tel button, .modo-tel .row { transition: background-color 0.3s ease, opacity 0.2s ease, transform 0.2s ease; }
-  .ios.modo-tel #chatList .row:active, .ios.modo-tel .info-pane .info-fila:active { background: color-mix(in srgb, var(--ink) 9%, transparent); transition: none; }
   .ios.modo-tel .icon-btn:active, .ios.modo-tel .tel-mas:active, .ios.modo-tel .buscar-atras:active,
   .ios.modo-tel .gal-tab:active, .ios.modo-tel .info-acciones button:active { opacity: 0.4; transition: none; }
   .ios.modo-tel .new-chat:active, .modo-tel .chips button:active { transform: scale(0.92); transition: transform 0.08s; }
-  .android.modo-tel #chatList .row:active { background: color-mix(in srgb, var(--ink) 7%, transparent); transition: background-color 0.1s; }
   /* El globito de no leídos aparece con un rebote corto. */
   .modo-tel #chatList .unread { animation: nf-pop 0.32s cubic-bezier(0.32, 0.72, 0, 1); }
   .modo-tel .chips button { transition: background-color 0.2s, color 0.2s, border-color 0.2s, transform 0.2s; }
@@ -1288,3 +1261,48 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
   .ios.modo-tel .list-head { padding-top: 2vw; }
   .ios .list-pane.plegado .tel-top { box-shadow: 0 0.5px 0 var(--line); }
 }
+
+/* ---------- Entrar y salir de un chat (celular) ----------
+   Con transiciones, no con animaciones: los dos paneles están siempre armados en la misma
+   celda y solo cambia su posición. Una animación sobre un panel que recién aparece (de
+   display:none a visible) en el iPhone a veces pinta un cuadro con el chat ya en su lugar
+   antes de deslizarlo: ese era el parpadeo. Una transición siempre sale de donde está. */
+@media (max-width: 720px) {
+  .inbox { position: relative; overflow: hidden; }
+  .inbox > .list-pane, .inbox > .conv-pane { grid-area: 1 / 1; }
+  .inbox .conv-pane, .inbox.open .conv-pane { display: flex; }
+  .inbox .list-pane, .inbox.open .list-pane { display: flex; }
+  .inbox .conv-pane { position: relative; z-index: 2; transform: translateX(100%); visibility: hidden; }
+  .inbox.open .conv-pane { transform: none; visibility: visible; }
+  .inbox.open .list-pane { transform: translateX(-30%); visibility: hidden; pointer-events: none; }
+  /* La lista se oscurece con una capa (no con filter: repintaba toda la lista en cada cuadro). */
+  .inbox::before {
+    content: ""; position: absolute; inset: 0; z-index: 1; grid-area: 1 / 1; pointer-events: none;
+    background: rgba(0, 0, 0, 0.28); opacity: 0; visibility: hidden;
+  }
+  .inbox.open::before { opacity: 1; visibility: visible; }
+}
+@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
+  .inbox .conv-pane { transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.36s; }
+  .inbox.open .conv-pane { transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s; box-shadow: -8px 0 24px -12px rgba(0, 0, 0, 0.5); }
+  .inbox .list-pane { transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s; }
+  .inbox.open .list-pane { transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.36s; }
+  .inbox::before { transition: opacity 0.36s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.36s; }
+  .inbox.open::before { transition: opacity 0.36s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s; }
+  /* Fila tocada: se marca si el dedo se queda quieto (al deslizar la lista no titila). */
+  #chatList .row { transition: background-color 0.35s ease; }
+  #chatList .row.pulsada { background: color-mix(in srgb, var(--ink) 9%, transparent); transition: none; }
+}
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) {
+  #chatList .row.pulsada { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+}
+
+/* Deslizar para responder: la flecha que aparece a la izquierda del mensaje. */
+.resp-icono {
+  position: fixed; z-index: 30; display: grid; place-items: center; pointer-events: none;
+  width: 30px; height: 30px; border-radius: 50%; color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 14%, transparent); opacity: 0; transform: translateY(-50%) scale(0.5);
+}
+.resp-icono svg.i { width: 17px; height: 17px; }
+.resp-icono.listo { background: color-mix(in srgb, var(--ink) 22%, transparent); }
+@media (max-width: 720px) { #messages { touch-action: pan-y; } }
