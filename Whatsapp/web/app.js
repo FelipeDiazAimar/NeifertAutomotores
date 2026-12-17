@@ -4050,10 +4050,23 @@ function renderPill() {
   })
 
   const banner = $('#banner')
+  clearTimeout(renderPill.timer)
   if (conexion === 'conectado' || state.view === 'connect') {
     banner.hidden = true
+    renderPill.desde = 0
     return
   }
+  // Celular: al abrir (y en cortes cortos) no hay cartel rojo: del cargador se pasa a los chats,
+  // como la app. Si el problema sigue más de 10 s, recién ahí se avisa.
+  if (matchMedia('(max-width: 720px)').matches && ['iniciando', 'conectando', 'servicio'].includes(conexion)) {
+    renderPill.desde ||= Date.now()
+    const falta = 10000 - (Date.now() - renderPill.desde)
+    if (falta > 0) {
+      banner.hidden = true
+      renderPill.timer = setTimeout(renderPill, falta)
+      return
+    }
+  } else renderPill.desde = 0
   let mensaje
   if (conexion === 'nube' && state.conn.motivoOcultos === 'sinLinea') mensaje = '<b>Sin línea asignada.</b> Este CRM todavía no tiene un WhatsApp: se asigna solo la primera vez que se enciende su servidor.'
   else if (conexion === 'nube' && state.conn.chatsOcultos) mensaje = '<b>Chats ocultos.</b> La PC servidor del WhatsApp está apagada y los chats no se pueden ver hasta que vuelva.'
