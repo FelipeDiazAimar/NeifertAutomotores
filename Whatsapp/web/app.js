@@ -688,6 +688,12 @@ const conMovimiento = () =>
   !document.documentElement.classList.contains('sin-anim')
 
 function renderList() {
+  const espera = quietoHasta - performance.now()
+  if (espera > 0) {
+    clearTimeout(listaLuego)
+    listaLuego = setTimeout(renderList, espera)
+    return
+  }
   const todos = [...state.chats.values()]
   const archivados = todos.filter((c) => c.archivado)
   if (state.verArchivados && !archivados.length) state.verArchivados = false
@@ -958,8 +964,14 @@ let turnoAbrir = 0
 // Entrar y salir de un chat se anima solo con CSS (transiciones en .inbox.open). Esto dice si
 // hay animación (no en la PC ni si el sistema pide menos movimiento), para esperar a que
 // termine antes de vaciar el chat que sale.
+// Mientras el chat entra o sale, la lista larga no se repinta: repintar cientos de filas en
+// medio de la animación la traba (desde el buscador, con pocas filas, no se notaba).
+let quietoHasta = 0
+let listaLuego = 0
 function transicion() {
-  return conMovimiento()
+  if (!conMovimiento()) return false
+  quietoHasta = performance.now() + 400
+  return true
 }
 async function abrirChat(id) {
   const chat = state.chats.get(id)
@@ -1003,14 +1015,13 @@ async function abrirChat(id) {
   cerrarMenu()
   detenerAudios()
   $('#viewInbox').classList.add('open')
-  transicion()
+  const anima = transicion()
   $('#convEmpty').hidden = true
   for (const s of ['#convHead', '#messages', '#composer']) $(s).hidden = false
   actualizarBajar()
   renderRespuesta()
   // La lista (solo cambia qué fila está marcada) se repinta cuando el chat ya entró.
-  if (transicion()) setTimeout(() => state.activo === id && renderList(), 400)
-  else renderList()
+  renderList() // se hace cuando el chat ya entró (ver transicion)
   renderHead()
   renderComposer()
   // En un grupo, debajo del nombre van los integrantes (como en WhatsApp).
@@ -1050,6 +1061,12 @@ async function abrirChat(id) {
     }
   }
   if (state.activo !== id) return
+  // Lo que llegó del servidor se dibuja cuando el chat terminó de entrar, no a mitad de camino.
+  const falta = anima && conPrevio ? quietoHasta - performance.now() : 0
+  if (falta > 0) {
+    await new Promise((r) => setTimeout(r, falta))
+    if (state.activo !== id || turno !== turnoAbrir) return
+  }
   if (conPrevio) state.mensajes = new Map()
   for (const m of pagina.mensajes) state.mensajes.set(m.id, m)
   state.hayAnteriores = guardado ? false : pagina.hayAnteriores
@@ -4251,8 +4268,7 @@ function cerrarChat() {
   else vaciar()
   renderRespuesta()
   // La lista se repinta cuando el chat ya salió: repintarla durante la animación se veía como un parpadeo.
-  if (anima) setTimeout(() => !state.activo && renderList(), 390)
-  else renderList()
+  renderList() // espera a que el chat termine de salir (ver transicion)
 }
 
 /*
@@ -4263,16 +4279,28 @@ function cerrarChat() {
 if (SISTEMA === 'ios') {
   let arr = null
   const ancho = () => innerWidth || 1
-  const pantallaDe = (objetivo) => (objetivo === 'info' ? $('#infoPane') : $('#convPane'))
+  const pantallaDe = (objetivo) => (objetivo === 'chat' ? $('#convPane') : $('#infoPane'))
+  // Galería → ficha: debajo se ve la ficha (una copia que se descarta al soltar), como en WhatsApp.
+  const ponerFondo = (a) => {
+    const fondo = document.createElement('aside')
+    fondo.className = 'info-pane info-fondo'
+    fondo.setAttribute('aria-hidden', 'true')
+    fondo.innerHTML = vistaFicha(info.ficha)
+    fondo.querySelector('#crmBloque')?.removeAttribute('id')
+    $('#infoPane').before(fondo)
+    a.fondo = fondo
+  }
   const pintarArrastre = (a, dx) => {
     const p = Math.min(1, dx / ancho())
     pantallaDe(a.objetivo).style.transform = `translateX(${dx}px)`
+    if (a.fondo) a.fondo.style.transform = `translateX(${-30 * (1 - p)}%)`
     if (a.objetivo === 'chat') {
       $('.list-pane').style.transform = `translateX(${-30 * (1 - p)}%)`
       $('#viewInbox').style.setProperty('--sombra', String(1 - p))
     }
   }
   const limpiar = (a) => {
+    a.fondo?.remove()
     for (const el of [pantallaDe(a.objetivo), $('.list-pane')]) {
       el.style.transition = ''
       el.style.transform = ''
@@ -4285,7 +4313,7 @@ if (SISTEMA === 'ios') {
     const t = e.touches[0]
     if (e.touches.length !== 1 || !esPantallaCelular() || t.clientX > 24) return
     if (!$('#lightbox').hidden || !$('#menuMsg').hidden || document.getElementById('focoFondo')) return
-    const objetivo = !$('#infoPane').hidden ? 'info' : state.activo ? 'chat' : $('.list-pane').classList.contains('buscando') ? 'busqueda' : null
+    const objetivo = !$('#infoPane').hidden ? (info.vista === 'media' && info.ficha ? 'galeria' : 'info') : state.activo ? 'chat' : $('.list-pane').classList.contains('buscando') ? 'busqueda' : null
     if (objetivo) arr = { objetivo, x: t.clientX, y: t.clientY, dx: 0, eje: null, ts: performance.now(), v: 0 }
   }, { passive: true })
   document.addEventListener('touchmove', (e) => {
@@ -4294,12 +4322,14 @@ if (SISTEMA === 'ios') {
     const t = e.touches[0]
     const dx = t.clientX - a.x
     if (!a.eje) {
-      if (Math.hypot(dx, t.clientY - a.y) < 6) return
+      // Con poco recorrido es un toque (la flecha de volver está pegada al borde).
+      if (Math.hypot(dx, t.clientY - a.y) < 12) return
       a.eje = dx > 0 && Math.abs(dx) > Math.abs(t.clientY - a.y) ? 'x' : 'y'
       if (a.eje === 'y') return (arr = null)
       if (a.objetivo === 'busqueda') return
       document.activeElement?.blur?.()
       $('#viewInbox').classList.add('arrastrando')
+      if (a.objetivo === 'galeria') ponerFondo(a)
       for (const el of [pantallaDe(a.objetivo), $('.list-pane')]) el.style.transition = 'none'
     }
     e.preventDefault()
@@ -4325,6 +4355,10 @@ if (SISTEMA === 'ios') {
     inbox.classList.remove('arrastrando') // la sombra vuelve a tener transición
     pantalla.style.transition = curva
     pantalla.style.transform = volver ? 'translateX(100%)' : 'translateX(0)'
+    if (a.fondo) {
+      a.fondo.style.transition = curva
+      a.fondo.style.transform = volver ? 'none' : 'translateX(-30%)'
+    }
     if (a.objetivo === 'chat') {
       lista.style.transition = curva
       lista.style.transform = volver ? 'translateX(0)' : 'translateX(-30%)'
@@ -4334,7 +4368,10 @@ if (SISTEMA === 'ios') {
       // Ya quedó en su lugar: se cierra sin otra animación encima.
       const raiz = document.documentElement
       raiz.classList.add('sin-anim')
-      if (volver) a.objetivo === 'info' ? cerrarInfo() : cerrarChat()
+      if (volver && a.objetivo === 'galeria') {
+        info.vista = 'ficha'
+        renderInfo()
+      } else if (volver) a.objetivo === 'info' ? cerrarInfo() : cerrarChat()
       limpiar(a)
       requestAnimationFrame(() => requestAnimationFrame(() => raiz.classList.remove('sin-anim')))
     }, 310)

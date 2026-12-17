@@ -427,6 +427,17 @@ export default function WhatsappPage() {
     }
   }, [soloWhatsapp])
 
+  // iPhone: cuando lo de adentro del panel no tiene para dónde correrse, el arrastre pasaba a
+  // la página y se movía la pantalla entera (cabecera incluida), con rebote. Como app, quieta.
+  useEffect(() => {
+    if (!soloWhatsapp) return
+    const els = [document.documentElement, document.body]
+    for (const el of els) el.style.overscrollBehavior = 'none'
+    return () => {
+      for (const el of els) el.style.overscrollBehavior = ''
+    }
+  }, [soloWhatsapp])
+
   // Desde un botón de WhatsApp del CRM (/crm/whatsapp?tel=…&texto=…): cuando el panel está
   // listo, le pide abrir ese chat con el mensaje escrito (sin enviarlo). Se hace una sola vez.
   const pedidoChat = useRef(null)

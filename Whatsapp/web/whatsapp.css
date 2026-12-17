@@ -1375,3 +1375,19 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 .tel-sub button { padding-left: 9vw; color: var(--ink-2); }
 .tel-sub button[aria-checked="true"] { color: var(--ink); }
 .tel-sub button[aria-checked="true"]::after { content: "✓"; margin-left: auto; color: var(--wa); font-weight: 600; }
+
+/* ---------- Celular: respuesta, galería quieta y deslizar galería → ficha ---------- */
+@media (max-width: 720px) {
+  /* Respuesta como en WhatsApp: tarjeta a todo el ancho, raya de color, nombre en color y la ✕ a la derecha. */
+  .modo-tel .respuesta { position: relative; padding: 1.6vw 2vw 0; gap: 0; }
+  .modo-tel .respuesta .cita { flex: 1; border-radius: 2.6vw; padding: 2vw 11vw 2.2vw 3vw; font-size: clamp(13px, 3.8vw, 15px); line-height: 1.35; }
+  .modo-tel .respuesta .cita b { font-size: clamp(13px, 3.8vw, 15px); margin-bottom: 0.4vw; }
+  .modo-tel .respuesta .cita .cita-txt { -webkit-line-clamp: 2; }
+  .modo-tel .respuesta > .icon-btn { position: absolute; top: 2.6vw; right: 3.4vw; width: 8vw; height: 8vw; max-width: 34px; max-height: 34px; color: var(--ink-3); }
+  /* La galería siempre tiene algo para correr: si no, el arrastre pasaba a la
+     página y se movía todo (cabecera incluida). Así rebota solo el contenido, como la app. */
+  .modo-tel .info-pane > .gal-cuerpo { min-height: calc(100% - 40px); }
+  html.modo-tel, html.modo-tel body { overscroll-behavior: none; }
+}
+/* Copia de la ficha que se ve debajo mientras se desliza la galería para volver. */
+.info-pane.info-fondo { z-index: 19; animation: none !important; pointer-events: none; box-shadow: none; }
