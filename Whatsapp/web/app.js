@@ -4272,6 +4272,34 @@ document.addEventListener('touchmove', (e) => {
   if (inicioBorde !== null && Math.abs((e.touches[0]?.clientX ?? inicioBorde) - inicioBorde) > 12) toqueBorde = Date.now()
 }, { passive: true, capture: true })
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual' // que "atrás" no mueva la pantalla
+
+/*
+ * Pantalla táctil: sin :hover. El iPhone lo deja "pegado" en lo último que pasó bajo el dedo
+ * y al volver se veían chats o botones marcados al azar. Se sacan de las hojas de estilo
+ * (la respuesta al toque la dan .pulsada y :active).
+ */
+if (matchMedia('(hover: none)').matches) {
+  const sinHover = (grupo) => {
+    let reglas
+    try {
+      reglas = grupo.cssRules
+    } catch {
+      return // hoja de otro origen
+    }
+    for (let i = reglas.length - 1; i >= 0; i--) {
+      const r = reglas[i]
+      if (!r.selectorText) {
+        if (r.cssRules) sinHover(r)
+        continue
+      }
+      if (!r.selectorText.includes(':hover')) continue
+      const quedan = r.selectorText.split(',').filter((s) => !s.includes(':hover'))
+      if (quedan.length) r.selectorText = quedan.join(',')
+      if (r.selectorText.includes(':hover')) grupo.deleteRule(i)
+    }
+  }
+  for (const hoja of document.styleSheets) sinHover(hoja)
+}
 window.addEventListener('popstate', (e) => {
   if (e.hasUAVisualTransition || Date.now() - toqueBorde < 1500) {
     const raiz = document.documentElement
@@ -4408,13 +4436,16 @@ if (SISTEMA === 'ios') {
       a.sombra.style.opacity = volver ? '0' : '1'
     }
     setTimeout(() => {
-      // Ya quedó en su lugar: se cierra sin otra animación encima.
+      // Ya quedó en su lugar: se cierra sin otra animación encima. "sin-anim" solo al cerrar
+      // una pantalla: si la ficha queda a la vista (volvió de la galería o no llegó a cerrarse),
+      // al sacarla el iPhone repetía la animación de entrada (parecía un segundo deslizamiento).
       const raiz = document.documentElement
-      raiz.classList.add('sin-anim')
+      const cierra = volver && a.objetivo !== 'galeria'
+      if (cierra) raiz.classList.add('sin-anim')
       if (volver && a.objetivo === 'galeria') adoptarFicha(a.fondo)
       else if (volver) a.objetivo === 'info' ? cerrarInfo() : cerrarChat()
       limpiar(a)
-      requestAnimationFrame(() => requestAnimationFrame(() => raiz.classList.remove('sin-anim')))
+      if (cierra) requestAnimationFrame(() => requestAnimationFrame(() => raiz.classList.remove('sin-anim')))
     }, 310)
   }
   document.addEventListener('touchend', soltar, { passive: true })

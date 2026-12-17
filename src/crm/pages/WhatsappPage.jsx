@@ -663,7 +663,9 @@ export default function WhatsappPage() {
           />
         ) : (
           <>
-            {servidor === 'probando' && <VerificandoLinea />}
+            {/* El cargando sigue hasta que el panel avisa que cargó: mientras el iframe arranca,
+                el iPhone lo pinta blanco (pantallazo) y después venía otro cargando. */}
+            {(servidor === 'probando' || (servidor === 'panel' && !listo)) && <VerificandoLinea />}
             {servidor === 'panel' && (
               <iframe
                 ref={iframeRef}
@@ -671,7 +673,7 @@ export default function WhatsappPage() {
                 title="WhatsApp de la concesionaria"
                 // Micrófono para las notas de voz; clipboard para copiar mensajes.
                 allow="microphone; clipboard-write"
-                className="h-full w-full border-0 bg-transparent"
+                className={cn('h-full w-full border-0 bg-transparent', !listo && 'invisible')}
               />
             )}
           </>
