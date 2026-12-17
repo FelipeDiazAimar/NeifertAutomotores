@@ -2317,16 +2317,36 @@ function cerrarInfo({ animar = false } = {}) {
 }
 
 /** Cambio de pantalla dentro de la ficha (ficha ↔ galería): la nueva entra deslizándose. */
-function deslizarInfo(atras) {
+function deslizarInfo() {
   if (!conMovimiento()) return
-  const desde = atras ? [{ transform: 'translateX(-30%)', opacity: 0.5 }] : [{ transform: 'translateX(100%)' }]
-  $('#infoPane').animate([...desde, { transform: 'none', opacity: 1 }], { duration: 340, easing: CURVA_IOS })
+  $('#infoPane').animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 340, easing: CURVA_IOS })
 }
 
+/** Copia de la ficha debajo de la galería: se ve mientras la galería sale (botón o deslizar). */
+function fichaDebajo() {
+  const fondo = document.createElement('aside')
+  fondo.className = 'info-pane info-fondo'
+  fondo.setAttribute('aria-hidden', 'true')
+  fondo.innerHTML = vistaFicha(info.ficha)
+  fondo.querySelector('#crmBloque')?.removeAttribute('id')
+  $('#infoPane').before(fondo)
+  return fondo
+}
+
+/** Galería → ficha como en WhatsApp: la galería sale a la derecha y la ficha aparece debajo. */
 function volverDeGaleria() {
+  const pane = $('#infoPane')
   info.vista = 'ficha'
-  renderInfo()
-  deslizarInfo(true)
+  if (!conMovimiento() || !info.ficha) return renderInfo()
+  const fondo = fichaDebajo()
+  const curva = { duration: 300, easing: CURVA_IOS }
+  fondo.animate([{ transform: 'translateX(-30%)' }, { transform: 'none' }], curva)
+  const a = pane.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], { ...curva, fill: 'forwards' })
+  a.onfinish = () => {
+    renderInfo()
+    fondo.remove()
+    a.cancel()
+  }
 }
 
 const fichasVistas = new Map() // chatId → ficha: se muestra enseguida al volver a abrirla
@@ -4280,16 +4300,6 @@ if (SISTEMA === 'ios') {
   let arr = null
   const ancho = () => innerWidth || 1
   const pantallaDe = (objetivo) => (objetivo === 'chat' ? $('#convPane') : $('#infoPane'))
-  // Galería → ficha: debajo se ve la ficha (una copia que se descarta al soltar), como en WhatsApp.
-  const ponerFondo = (a) => {
-    const fondo = document.createElement('aside')
-    fondo.className = 'info-pane info-fondo'
-    fondo.setAttribute('aria-hidden', 'true')
-    fondo.innerHTML = vistaFicha(info.ficha)
-    fondo.querySelector('#crmBloque')?.removeAttribute('id')
-    $('#infoPane').before(fondo)
-    a.fondo = fondo
-  }
   // Solo se tocan transform y opacity de capas propias, una vez por cuadro.
   const pintarArrastre = (a) => {
     a.cuadro = 0
@@ -4332,7 +4342,7 @@ if (SISTEMA === 'ios') {
       document.activeElement?.blur?.()
       a.pantalla = pantallaDe(a.objetivo)
       a.lista = $('.list-pane')
-      if (a.objetivo === 'galeria') ponerFondo(a)
+      if (a.objetivo === 'galeria') a.fondo = fichaDebajo() // debajo se ve la ficha, como en WhatsApp
       if (a.objetivo === 'chat') {
         a.sombra = document.createElement('div')
         a.sombra.className = 'sombra-arrastre'
@@ -5043,7 +5053,7 @@ document.addEventListener('click', async (e) => {
       marcarEnHistorial({ nfGaleria: true })
       info.vista = 'media'
       renderInfo()
-      deslizarInfo(false)
+      deslizarInfo()
       break
     case 'info-volver':
       // Desde la galería se vuelve a la ficha; desde la ficha de otra persona, al chat.
@@ -5069,7 +5079,7 @@ document.addEventListener('click', async (e) => {
     }
     case 'cerrar-info':
       if (history.state?.nfInfo) return history.back() // lo cierra popstate
-      cerrarInfo()
+      cerrarInfo({ animar: esPantallaCelular() }) // en el celular sale deslizándose, como WhatsApp
       break
     case 'crm-ver':
       // El CRM abre la ficha del cliente (el panel está embebido en el CRM).
