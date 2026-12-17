@@ -4131,9 +4131,15 @@ function marcarEnHistorial(marca) {
  * veces y parpadea. En ese caso se cierra sin animar. El botón de Android sí se anima.
  */
 let toqueBorde = 0
+let inicioBorde = null
 document.addEventListener('touchstart', (e) => {
   const x = e.touches[0]?.clientX ?? 99
-  if (x < 28 || x > innerWidth - 28) toqueBorde = Date.now()
+  inicioBorde = x < 28 || x > innerWidth - 28 ? x : null
+}, { passive: true, capture: true })
+// Solo cuenta si el dedo se desliza desde el borde: tocar la flecha "‹" (que está pegada al
+// borde) no es el gesto, y ahí sí se anima.
+document.addEventListener('touchmove', (e) => {
+  if (inicioBorde !== null && Math.abs((e.touches[0]?.clientX ?? inicioBorde) - inicioBorde) > 12) toqueBorde = Date.now()
 }, { passive: true, capture: true })
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual' // que "atrás" no mueva la pantalla
 window.addEventListener('popstate', (e) => {

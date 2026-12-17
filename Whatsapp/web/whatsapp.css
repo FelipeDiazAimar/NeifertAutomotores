@@ -1274,7 +1274,10 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
   .inbox .list-pane, .inbox.open .list-pane { display: flex; }
   .inbox .conv-pane { position: relative; z-index: 2; transform: translateX(100%); visibility: hidden; }
   .inbox.open .conv-pane { transform: none; visibility: visible; }
-  .inbox.open .list-pane { transform: translateX(-30%); visibility: hidden; pointer-events: none; }
+  /* La lista queda pintada debajo del chat (el chat es opaco y va encima). Si se ocultaba, al
+     volver el iPhone la tenía que pintar de nuevo y las fotos aparecían un instante después:
+     ese era el parpadeo al ir para atrás. */
+  .inbox.open .list-pane { transform: translateX(-30%); pointer-events: none; }
   /* La lista se oscurece con una capa (no con filter: repintaba toda la lista en cada cuadro). */
   .inbox::before {
     content: ""; position: absolute; inset: 0; z-index: 1; grid-area: 1 / 1; pointer-events: none;
@@ -1285,8 +1288,7 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 @media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
   .inbox .conv-pane { transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.36s; }
   .inbox.open .conv-pane { transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s; box-shadow: -8px 0 24px -12px rgba(0, 0, 0, 0.5); }
-  .inbox .list-pane { transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s; }
-  .inbox.open .list-pane { transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.36s; }
+  .inbox .list-pane, .inbox.open .list-pane { transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1); }
   .inbox::before { transition: opacity 0.36s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.36s; }
   .inbox.open::before { transition: opacity 0.36s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s; }
   /* Fila tocada: se marca si el dedo se queda quieto (al deslizar la lista no titila). */
@@ -1308,3 +1310,10 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 @media (max-width: 720px) { #messages { touch-action: pan-y; } }
 /* Atrás con el gesto del sistema: ya animó el sistema, acá se cierra sin transición. */
 .sin-anim .inbox > .list-pane, .sin-anim .inbox > .conv-pane, .sin-anim .inbox::before { transition: none !important; }
+
+/* Pantallas táctiles: el iPhone deja "pegado" el :hover en lo último que se tocó y la fila
+   quedaba marcada como seleccionada. En el celular la fila se marca solo mientras se toca. */
+@media (hover: none) {
+  .row:hover, .archivados-row:hover { background: none; }
+  .row.ocupado:hover { background: var(--red-soft); }
+}
