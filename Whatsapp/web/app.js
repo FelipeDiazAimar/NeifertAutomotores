@@ -671,11 +671,11 @@ function renderList() {
   base = base.sort(ordenChats)
 
   if (state.verArchivados && !q) {
-    $('#filters').innerHTML = `<div class="list-title"><button class="icon-btn" data-act="salir-archivados" aria-label="Volver a los chats">${ic('back')}</button>Archivados</div>`
+    parchar($('#filters'), `<div class="list-title"><button class="icon-btn" data-act="salir-archivados" aria-label="Volver a los chats">${ic('back')}</button>Archivados</div>`)
   } else {
-    $('#filters').innerHTML = FILTROS.map((f) =>
+    parchar($('#filters'), FILTROS.map((f) =>
       `<button class="chip" data-filter="${f.id}" aria-pressed="${state.filter === f.id}">${f.label}<em class="tnum">${base.filter(f.test).length}</em></button>`,
-    ).join('')
+    ).join(''))
   }
 
   const filtro = state.verArchivados && !q ? FILTROS[0] : FILTROS.find((f) => f.id === state.filter)
@@ -4118,7 +4118,10 @@ function servidorCaido() {
  */
 const esPantallaCelular = () => window.matchMedia('(max-width: 720px)').matches
 function marcarEnHistorial(marca) {
-  if (!esPantallaCelular()) return
+  // iPhone: sin entradas en el historial. Con entradas, el gesto de volver del sistema muestra
+  // una foto vieja de la pantalla y después la real (parpadeo). Ahí se vuelve con el gesto
+  // propio de abajo (deslizar desde el borde izquierdo), como WhatsApp.
+  if (!esPantallaCelular() || SISTEMA === 'ios') return
   const actual = history.state || {}
   const nuevo = { ...actual, ...marca }
   // Ya estaba (abrió otro chat desde un chat): se reemplaza, así "atrás" va directo a la lista.
@@ -4185,6 +4188,94 @@ function cerrarChat() {
   // La lista se repinta cuando el chat ya salió: repintarla durante la animación se veía como un parpadeo.
   if (anima) setTimeout(() => !state.activo && renderList(), 390)
   else renderList()
+}
+
+/*
+ * iPhone: deslizar desde el borde izquierdo vuelve atrás, como en WhatsApp. La pantalla sigue
+ * al dedo (el chat se corre a la derecha y la lista aparece debajo, oscurecida) y al soltar
+ * termina de volver o se queda, según cuánto y qué tan rápido se deslizó.
+ */
+if (SISTEMA === 'ios') {
+  let arr = null
+  const ancho = () => innerWidth || 1
+  const pantallaDe = (objetivo) => (objetivo === 'info' ? $('#infoPane') : $('#convPane'))
+  const pintarArrastre = (a, dx) => {
+    const p = Math.min(1, dx / ancho())
+    pantallaDe(a.objetivo).style.transform = `translateX(${dx}px)`
+    if (a.objetivo === 'chat') {
+      $('.list-pane').style.transform = `translateX(${-30 * (1 - p)}%)`
+      $('#viewInbox').style.setProperty('--sombra', String(1 - p))
+    }
+  }
+  const limpiar = (a) => {
+    for (const el of [pantallaDe(a.objetivo), $('.list-pane')]) {
+      el.style.transition = ''
+      el.style.transform = ''
+    }
+    $('#viewInbox').style.removeProperty('--sombra')
+    $('#viewInbox').classList.remove('arrastrando')
+  }
+  document.addEventListener('touchstart', (e) => {
+    arr = null
+    const t = e.touches[0]
+    if (e.touches.length !== 1 || !esPantallaCelular() || t.clientX > 24) return
+    if (!$('#lightbox').hidden || !$('#menuMsg').hidden || document.getElementById('focoFondo')) return
+    const objetivo = !$('#infoPane').hidden ? 'info' : state.activo ? 'chat' : $('.list-pane').classList.contains('buscando') ? 'busqueda' : null
+    if (objetivo) arr = { objetivo, x: t.clientX, y: t.clientY, dx: 0, eje: null, ts: performance.now(), v: 0 }
+  }, { passive: true })
+  document.addEventListener('touchmove', (e) => {
+    const a = arr
+    if (!a) return
+    const t = e.touches[0]
+    const dx = t.clientX - a.x
+    if (!a.eje) {
+      if (Math.hypot(dx, t.clientY - a.y) < 6) return
+      a.eje = dx > 0 && Math.abs(dx) > Math.abs(t.clientY - a.y) ? 'x' : 'y'
+      if (a.eje === 'y') return (arr = null)
+      if (a.objetivo === 'busqueda') return
+      document.activeElement?.blur?.()
+      $('#viewInbox').classList.add('arrastrando')
+      for (const el of [pantallaDe(a.objetivo), $('.list-pane')]) el.style.transition = 'none'
+    }
+    e.preventDefault()
+    const ahora = performance.now()
+    a.v = (Math.max(0, dx) - a.dx) / Math.max(1, ahora - a.ts) // px por ms
+    a.ts = ahora
+    a.dx = Math.max(0, dx)
+    if (a.objetivo !== 'busqueda') pintarArrastre(a, a.dx)
+  }, { passive: false })
+  const soltar = () => {
+    const a = arr
+    arr = null
+    if (!a?.eje || a.eje !== 'x') return
+    const volver = a.dx > ancho() * 0.35 || (a.v > 0.45 && a.dx > 30)
+    if (a.objetivo === 'busqueda') {
+      if (volver) $('.buscar-atras')?.click()
+      return
+    }
+    const curva = `transform 0.3s ${CURVA_IOS}`
+    const pantalla = pantallaDe(a.objetivo)
+    const lista = $('.list-pane')
+    const inbox = $('#viewInbox')
+    inbox.classList.remove('arrastrando') // la sombra vuelve a tener transición
+    pantalla.style.transition = curva
+    pantalla.style.transform = volver ? 'translateX(100%)' : 'translateX(0)'
+    if (a.objetivo === 'chat') {
+      lista.style.transition = curva
+      lista.style.transform = volver ? 'translateX(0)' : 'translateX(-30%)'
+      inbox.style.setProperty('--sombra', volver ? '0' : '1')
+    }
+    setTimeout(() => {
+      // Ya quedó en su lugar: se cierra sin otra animación encima.
+      const raiz = document.documentElement
+      raiz.classList.add('sin-anim')
+      if (volver) a.objetivo === 'info' ? cerrarInfo() : cerrarChat()
+      limpiar(a)
+      requestAnimationFrame(() => requestAnimationFrame(() => raiz.classList.remove('sin-anim')))
+    }, 310)
+  }
+  document.addEventListener('touchend', soltar, { passive: true })
+  document.addEventListener('touchcancel', soltar, { passive: true })
 }
 
 /** Deja la bandeja en blanco: se usa al desvincular. */

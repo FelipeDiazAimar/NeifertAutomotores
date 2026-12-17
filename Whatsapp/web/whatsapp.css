@@ -1317,3 +1317,18 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
   .row:hover, .archivados-row:hover { background: none; }
   .row.ocupado:hover { background: var(--red-soft); }
 }
+
+/* iPhone: los dos paneles quedan siempre como capas propias. Si la capa se arma al empezar
+   la transición y se desarma al terminar, el iPhone repinta todo en ese momento y se ve un
+   destello (justo al terminar de volver). Así no se repinta nada. */
+@media (max-width: 720px) {
+  .inbox > .list-pane, .inbox > .conv-pane { will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+  .inbox::before { will-change: opacity; }
+}
+
+/* Deslizar para volver (iPhone): la sombra sobre la lista sigue al dedo. */
+@media (max-width: 720px) {
+  .inbox.open::before { opacity: var(--sombra, 1); }
+  .inbox.arrastrando::before { transition: none !important; }
+  .sin-anim .info-pane { animation: none !important; }
+}
