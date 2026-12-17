@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { Menu } from 'lucide-react'
 import AppSidebar from './AppSidebar'
 import AppMobileSidebar from './AppMobileSidebar'
@@ -8,7 +8,7 @@ import WhatsappPersistente from '@/crm/pages/WhatsappPersistente'
 import Logo from '@/components/common/Logo'
 import { useUiStore } from '@/store/useUiStore'
 import { useAvisoTareasHoy } from '@/crm/hooks/useAvisoTareasHoy'
-import { useSoloWhatsapp } from '@/crm/lib/appInstalada'
+import { APP_INSTALADA, useSoloWhatsapp } from '@/crm/lib/appInstalada'
 import { cn } from '@/lib/cn'
 import '@/crm/styles/tokens.css'
 
@@ -17,6 +17,11 @@ export default function AppLayout() {
   useAvisoTareasHoy()
   // WhatsApp solo (app instalada o modo teléfono): pantalla completa, sin menú ni encabezado del CRM.
   const soloWhatsapp = useSoloWhatsapp()
+  const { pathname } = useLocation()
+
+  // La app instalada es solo el WhatsApp: el CRM se usa desde el navegador. Si un "atrás" o un
+  // enlace la lleva a otra pantalla del CRM, vuelve al WhatsApp.
+  if (APP_INSTALADA && pathname !== '/crm/whatsapp') return <Navigate to="/crm/whatsapp" replace />
 
   return (
     <div className="crm-root mx-auto flex min-h-screen max-w-[1800px] gap-1 overflow-x-clip">

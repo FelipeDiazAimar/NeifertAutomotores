@@ -13,7 +13,29 @@ if (SISTEMA) document.documentElement.classList.add(SISTEMA)
 // Celular: buscador corto como la app. iPhone: barra fija arriba y título grande que se va con la lista.
 if (matchMedia('(max-width: 720px)').matches) {
   const buscador = document.getElementById('search') // el script va al final del body: ya existe
-  if (buscador) buscador.placeholder = 'Buscar'
+  if (buscador) {
+    buscador.placeholder = 'Buscar'
+    // Como la app: al tocar el buscador aparece "‹" a la izquierda y se va el resto de arriba.
+    const atras = document.createElement('button')
+    atras.type = 'button'
+    atras.className = 'icon-btn buscar-atras'
+    atras.setAttribute('aria-label', 'Dejar de buscar')
+    atras.innerHTML = SISTEMA === 'ios' // iPhone: "‹"; Android: "←"
+      ? '<svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>'
+      : '<svg class="i"><use href="#i-back"/></svg>'
+    buscador.closest('.search').before(atras)
+    const pane = buscador.closest('.list-pane')
+    buscador.addEventListener('focus', () => {
+      pane.classList.add('buscando')
+      pane.scrollTop = 0
+    })
+    atras.addEventListener('click', () => {
+      buscador.value = ''
+      buscador.dispatchEvent(new Event('input', { bubbles: true }))
+      buscador.blur()
+      pane.classList.remove('buscando')
+    })
+  }
   const panel = document.querySelector('.list-pane')
   if (SISTEMA === 'ios' && panel) {
     // La barra de arriba: "•••" (modo teléfono), el "Chats" chico y el "+".
@@ -846,9 +868,14 @@ function transicion(clase) {
 }
 async function abrirChat(id) {
   const chat = state.chats.get(id)
+  // El "atrás" se anota ya, dentro del toque: si se anota después de esperar al servidor, el
+  // iPhone y Chrome lo saltean al volver (entrada sin gesto del usuario) y se salía al CRM.
+  const anotado = !history.state?.nfChat
+  marcarEnHistorial({ nfChat: true })
+  const deshacer = () => anotado && history.state?.nfChat && !state.activo && history.back()
   // Si otra persona lo está atendiendo, no se entra (ver entrarAlChat). Sin servidor no se
   // puede preguntar: se entra a leer, y escribir queda bloqueado igual.
-  if (state.activo !== id && !sinServidor() && !(await entrarAlChat(id))) return
+  if (state.activo !== id && !sinServidor() && !(await entrarAlChat(id))) return deshacer()
   if (state.activo && state.activo !== id) guardarLeido(state.activo)
   // Los mensajes se piden antes de mostrar el chat: si llegan rápido, el chat entra ya
   // dibujado (como WhatsApp) en lugar de deslizar el fondo vacío y después los mensajes.
@@ -875,7 +902,6 @@ async function abrirChat(id) {
   detenerAudios()
   $('#viewInbox').classList.add('open')
   transicion('entrando')
-  marcarEnHistorial({ nfChat: true })
   $('#convEmpty').hidden = true
   for (const s of ['#convHead', '#messages', '#composer']) $(s).hidden = false
   actualizarBajar()
@@ -1699,6 +1725,8 @@ window.addEventListener('message', async (e) => {
     document.documentElement.classList.toggle('modo-tel', activo)
     $('.tel-barra').hidden = !activo
     $('#telInstalar').hidden = !!e.data.instalada
+    // La app instalada es solo el WhatsApp: sin "Ver en el CRM" (el CRM se usa en el navegador).
+    document.documentElement.classList.toggle('app-instalada', !!e.data.instalada)
     $('#telAvisos').setAttribute('aria-checked', String(!!e.data.avisos))
     if (activo && state.conn.conexion === 'conectado') setView('inbox')
   } else if (tipo === 'nf-wa:instalar-ayuda' && (await delCrm(e))) {
@@ -3970,7 +3998,9 @@ function cerrarChat() {
   if (anima) setTimeout(vaciar, 320)
   else vaciar()
   renderRespuesta()
-  renderList()
+  // La lista se repinta cuando el chat ya salió: repintarla durante la animación se veía como un parpadeo.
+  if (anima) setTimeout(() => !state.activo && renderList(), 330)
+  else renderList()
 }
 
 /** Deja la bandeja en blanco: se usa al desvincular. */
@@ -4925,7 +4955,6 @@ $('#telMas').addEventListener('click', (e) => {
   $('#telMas').setAttribute('aria-expanded', String(!menu.hidden))
 })
 document.addEventListener('click', (e) => {
-  if (e.target.closest('[data-act="salir-modo-tel"]')) avisarAlCrm({ tipo: 'nf-wa:salir-modo-tel' })
   if (e.target.closest('[data-act="cerrar-sesion-tel"]')) avisarAlCrm({ tipo: 'nf-wa:cerrar-sesion' })
   if (e.target.closest('[data-act="avisos-tel"]')) avisarAlCrm({ tipo: 'nf-wa:avisos', activar: $('#telAvisos').getAttribute('aria-checked') !== 'true' })
   if (e.target.closest('[data-act="instalar-app"]')) avisarAlCrm({ tipo: 'nf-wa:instalar' })

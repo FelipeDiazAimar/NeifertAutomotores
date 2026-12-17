@@ -1213,3 +1213,34 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 @media (prefers-reduced-motion: no-preference) {
   .menu-chat.foco.barra-android:not([hidden]) { animation: nf-aparece 0.15s ease-out; }
 }
+.app-instalada [data-act="crm-ver"] { display: none; }
+
+/* Celular: la lista queda montada debajo del chat (solo invisible). Con display:none perdía el
+   scroll y se volvía a armar al salir del chat, y eso se veía como un parpadeo. */
+@media (max-width: 720px) {
+  .inbox > .list-pane, .inbox > .conv-pane { grid-area: 1 / 1; }
+  .inbox.open .list-pane { display: flex; visibility: hidden; }
+  .inbox.open.entrando .list-pane { visibility: visible; }
+}
+/* iPhone: la barra de arriba sin desenfoque (manchaba el "+" de verde y el "•••") y el
+   "Chats" grande con aire debajo de la barra (la barra se monta 5vw sobre la lista). */
+@media (max-width: 720px) {
+  .ios .tel-top::before { content: none; }
+  .ios.modo-tel .list-head { padding-top: 6vw; }
+  .ios .tel-top .new-chat { box-shadow: none; }
+}
+/* Buscando: como la app, "‹" a la izquierda del buscador y se va lo demás de arriba. */
+.buscar-atras { display: none; }
+@media (max-width: 720px) {
+  .modo-tel .list-pane.buscando .buscar-atras { display: grid; color: var(--ink); width: clamp(32px, 9vw, 40px); height: clamp(32px, 9vw, 40px); }
+  .modo-tel .list-pane.buscando .buscar-atras svg.i { width: clamp(22px, 6.4vw, 26px); height: clamp(22px, 6.4vw, 26px); }
+  .ios .buscar-atras svg.i { stroke-width: 2.4; }
+  .modo-tel .list-pane.buscando .tel-top,
+  .modo-tel .list-pane.buscando .tel-barra,
+  .modo-tel .list-pane.buscando .chips,
+  .modo-tel .list-pane.buscando .list-tools .new-chat { display: none; }
+  .modo-tel .list-pane.buscando .list-head::before { display: none; }
+  .modo-tel .list-pane.buscando .list-head { padding-top: 3vw; }
+  .modo-tel .list-pane.buscando .list-tools .search { opacity: 1 !important; transform: none !important; margin-bottom: 0 !important; }
+  .android.modo-tel .list-pane.buscando ~ .new-chat, .android.modo-tel .list-pane.buscando .new-chat { display: none; }
+}

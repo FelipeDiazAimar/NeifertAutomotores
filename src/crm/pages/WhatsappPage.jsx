@@ -456,10 +456,6 @@ export default function WhatsappPage() {
       } else if (tipo === 'nf-wa:instalar') {
         // Android: ventana del sistema. iPhone: no se puede desde la página, el panel muestra los pasos.
         if (!(await instalarApp())) enviar({ tipo: 'nf-wa:instalar-ayuda' })
-      } else if (tipo === 'nf-wa:salir-modo-tel') {
-        // "Volver al CRM" del "•••": a la pantalla de inicio del CRM. El WhatsApp sigue
-        // abriéndose como el del celular (en la app instalada no hay otro modo).
-        navigate('/crm')
       } else if (tipo === 'nf-wa:cerrar-sesion') {
         await supabase.auth.signOut()
         navigate('/crm/login', { replace: true })
