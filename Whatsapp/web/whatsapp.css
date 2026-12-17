@@ -1306,3 +1306,5 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 .resp-icono svg.i { width: 17px; height: 17px; }
 .resp-icono.listo { background: color-mix(in srgb, var(--ink) 22%, transparent); }
 @media (max-width: 720px) { #messages { touch-action: pan-y; } }
+/* Atrás con el gesto del sistema: ya animó el sistema, acá se cierra sin transición. */
+.sin-anim .inbox > .list-pane, .sin-anim .inbox > .conv-pane, .sin-anim .inbox::before { transition: none !important; }

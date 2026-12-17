@@ -25,15 +25,22 @@ if (matchMedia('(max-width: 720px)').matches) {
       : '<svg class="i"><use href="#i-back"/></svg>'
     buscador.closest('.search').before(atras)
     const pane = buscador.closest('.list-pane')
-    buscador.addEventListener('focus', () => {
-      pane.classList.add('buscando')
-      pane.scrollTop = 0
-    })
-    atras.addEventListener('click', () => {
+    const salirDeBuscar = () => {
       buscador.value = ''
       buscador.dispatchEvent(new Event('input', { bubbles: true }))
       buscador.blur()
       pane.classList.remove('buscando')
+    }
+    buscador.addEventListener('focus', () => {
+      if (pane.classList.contains('buscando')) return
+      pane.classList.add('buscando')
+      pane.scrollTop = 0
+      // El "atrás" del teléfono (gesto o botón) también sale de buscar, como la flecha.
+      marcarEnHistorial({ nfBusqueda: true })
+    })
+    atras.addEventListener('click', () => (history.state?.nfBusqueda ? history.back() : salirDeBuscar()))
+    addEventListener('popstate', (e) => {
+      if (pane.classList.contains('buscando') && !e.state?.nfBusqueda) salirDeBuscar()
     })
   }
   const panel = document.querySelector('.list-pane')
@@ -648,7 +655,10 @@ for (const ev of ['pointerup', 'pointercancel', 'scroll']) document.addEventList
 
 /** Curva de iOS para entrar y salir de pantallas. */
 const CURVA_IOS = 'cubic-bezier(0.32, 0.72, 0, 1)'
-const conMovimiento = () => matchMedia('(max-width: 720px)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches
+const conMovimiento = () =>
+  matchMedia('(max-width: 720px)').matches &&
+  !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+  !document.documentElement.classList.contains('sin-anim')
 
 function renderList() {
   const todos = [...state.chats.values()]
@@ -4115,7 +4125,23 @@ function marcarEnHistorial(marca) {
   if (Object.keys(marca).every((k) => actual[k])) history.replaceState(nuevo, '')
   else history.pushState(nuevo, '')
 }
+/*
+ * Volver con el gesto del sistema (deslizar desde el borde en iPhone o Android): el sistema
+ * ya mostró su propia animación de "atrás". Si encima se anima el chat saliendo, se ve dos
+ * veces y parpadea. En ese caso se cierra sin animar. El botón de Android sí se anima.
+ */
+let toqueBorde = 0
+document.addEventListener('touchstart', (e) => {
+  const x = e.touches[0]?.clientX ?? 99
+  if (x < 28 || x > innerWidth - 28) toqueBorde = Date.now()
+}, { passive: true, capture: true })
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual' // que "atrás" no mueva la pantalla
 window.addEventListener('popstate', (e) => {
+  if (e.hasUAVisualTransition || Date.now() - toqueBorde < 1500) {
+    const raiz = document.documentElement
+    raiz.classList.add('sin-anim')
+    requestAnimationFrame(() => requestAnimationFrame(() => raiz.classList.remove('sin-anim')))
+  }
   if (!$('#lightbox').hidden && !e.state?.nfVisor) ocultarVisor()
   if (!$('#infoPane').hidden && info.vista === 'media' && e.state?.nfInfo && !e.state?.nfGaleria) volverDeGaleria()
   if (!$('#infoPane').hidden && !e.state?.nfInfo) cerrarInfo({ animar: true })
