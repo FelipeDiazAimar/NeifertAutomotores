@@ -1244,3 +1244,47 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
   .modo-tel .list-pane.buscando .list-tools .search { opacity: 1 !important; transform: none !important; margin-bottom: 0 !important; }
   .android.modo-tel .list-pane.buscando ~ .new-chat, .android.modo-tel .list-pane.buscando .new-chat { display: none; }
 }
+
+/* ---------- Suavidad (como la app del iPhone) ----------
+   Entrar/salir de un chat con la curva y el tiempo del iPhone. La lista se oscurece con una
+   capa encima (animar filter: brightness repinta toda la lista en cada cuadro y en el
+   iPhone titilaba). Las capas que se mueven van a la placa de video desde el principio. */
+@keyframes nf-lista-sale { from { transform: none; } to { transform: translateX(-30%); } }
+@keyframes nf-lista-vuelve { from { transform: translateX(-30%); } to { transform: none; } }
+@keyframes nf-sombra-entra { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nf-sombra-sale { from { opacity: 1; } to { opacity: 0; } }
+@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
+  .inbox { position: relative; }
+  .inbox > .list-pane, .inbox > .conv-pane { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .inbox.entrando > .list-pane, .inbox.entrando > .conv-pane,
+  .inbox.saliendo > .list-pane, .inbox.saliendo > .conv-pane { will-change: transform; }
+  .inbox.entrando .conv-pane { animation: nf-entra-der 0.36s cubic-bezier(0.32, 0.72, 0, 1); }
+  .inbox.entrando .list-pane { animation: nf-lista-sale 0.36s cubic-bezier(0.32, 0.72, 0, 1) forwards; }
+  .inbox.saliendo .conv-pane { animation: nf-sale-der 0.36s cubic-bezier(0.32, 0.72, 0, 1) forwards; }
+  .inbox.saliendo .list-pane { animation: nf-lista-vuelve 0.36s cubic-bezier(0.32, 0.72, 0, 1); }
+  .inbox.entrando::before, .inbox.saliendo::before {
+    content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: rgba(0, 0, 0, 0.28);
+    grid-area: 1 / 1;
+  }
+  .inbox.entrando::before { animation: nf-sombra-entra 0.36s cubic-bezier(0.32, 0.72, 0, 1) forwards; }
+  .inbox.saliendo::before { animation: nf-sombra-sale 0.36s cubic-bezier(0.32, 0.72, 0, 1) forwards; }
+  .info-pane:not([hidden]) { animation: nf-entra-der 0.36s cubic-bezier(0.32, 0.72, 0, 1); will-change: transform; }
+
+  /* Toques: en el iPhone lo tocado se ilumina al instante y se apaga suave al soltar. */
+  .modo-tel button, .modo-tel .row { transition: background-color 0.3s ease, opacity 0.2s ease, transform 0.2s ease; }
+  .ios.modo-tel #chatList .row:active, .ios.modo-tel .info-pane .info-fila:active { background: color-mix(in srgb, var(--ink) 9%, transparent); transition: none; }
+  .ios.modo-tel .icon-btn:active, .ios.modo-tel .tel-mas:active, .ios.modo-tel .buscar-atras:active,
+  .ios.modo-tel .gal-tab:active, .ios.modo-tel .info-acciones button:active { opacity: 0.4; transition: none; }
+  .ios.modo-tel .new-chat:active, .modo-tel .chips button:active { transform: scale(0.92); transition: transform 0.08s; }
+  .android.modo-tel #chatList .row:active { background: color-mix(in srgb, var(--ink) 7%, transparent); transition: background-color 0.1s; }
+  /* El globito de no leídos aparece con un rebote corto. */
+  .modo-tel #chatList .unread { animation: nf-pop 0.32s cubic-bezier(0.32, 0.72, 0, 1); }
+  .modo-tel .chips button { transition: background-color 0.2s, color 0.2s, border-color 0.2s, transform 0.2s; }
+  .modo-tel .gal-tab { transition: background-color 0.2s, color 0.2s; }
+}
+/* Barra de arriba del iPhone: fondo liso, sin degradado ni desenfoque (se veía borroso). */
+@media (max-width: 720px) {
+  .ios .tel-top { background: var(--bg); padding-bottom: 1.5vw; margin-bottom: 0; }
+  .ios.modo-tel .list-head { padding-top: 2vw; }
+  .ios .list-pane.plegado .tel-top { box-shadow: 0 0.5px 0 var(--line); }
+}

@@ -10,6 +10,8 @@ const NUBE = location.pathname.startsWith('/wa-lectura/')
 // Celular: estilo de la app de WhatsApp de cada sistema (ver whatsapp.css, .ios / .android).
 const SISTEMA = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : ''
 if (SISTEMA) document.documentElement.classList.add(SISTEMA)
+// Sin esto Safari no aplica :active al tocar (los botones no responden al dedo).
+document.addEventListener('touchstart', () => {}, { passive: true })
 // Celular: buscador corto como la app. iPhone: barra fija arriba y título grande que se va con la lista.
 if (matchMedia('(max-width: 720px)').matches) {
   const buscador = document.getElementById('search') // el script va al final del body: ya existe
@@ -579,16 +581,59 @@ function filaChat(c) {
 function pintar(contenedor, html) {
   const plantilla = document.createElement('template')
   plantilla.innerHTML = html
-  const nuevos = [...plantilla.content.children]
+  // Cada fila se reconoce por su chat / mensaje: si cambió algo, se corrige en el lugar.
+  const clave = (el) => el.dataset.chat || el.id || el.dataset.act || el.outerHTML
   const libres = new Map()
   for (const viejo of contenedor.children) {
-    const lista = libres.get(viejo.outerHTML)
-    lista ? lista.push(viejo) : libres.set(viejo.outerHTML, [viejo])
+    const k = clave(viejo)
+    libres.has(k) ? libres.get(k).push(viejo) : libres.set(k, [viejo])
   }
-  const final = nuevos.map((n) => libres.get(n.outerHTML)?.shift() || n)
-  if (final.length === contenedor.children.length && final.every((n, i) => n === contenedor.children[i])) return
-  contenedor.replaceChildren(...final)
+  const nuevos = []
+  const final = [...plantilla.content.children].map((n) => {
+    const viejo = libres.get(clave(n))?.shift()
+    if (viejo) return igualar(viejo, n)
+    nuevos.push(n)
+    return n
+  })
+  if (final.length !== contenedor.children.length || final.some((n, i) => n !== contenedor.children[i])) contenedor.replaceChildren(...final)
+  return nuevos
 }
+
+/** Deja `viejo` igual a `nuevo` tocando solo lo distinto. Las fotos que no cambiaron siguen
+ *  siendo el mismo elemento: no se vuelven a cargar (cambiar el nodo entero parpadeaba). */
+function igualar(viejo, nuevo) {
+  if (viejo.nodeType !== nuevo.nodeType || viejo.nodeName !== nuevo.nodeName) return nuevo
+  if (viejo.nodeType === Node.TEXT_NODE || viejo.nodeType === Node.COMMENT_NODE) {
+    if (viejo.data !== nuevo.data) viejo.data = nuevo.data
+    return viejo
+  }
+  if (viejo.outerHTML === nuevo.outerHTML) return viejo
+  for (const { name } of [...viejo.attributes]) if (!nuevo.hasAttribute(name)) viejo.removeAttribute(name)
+  for (const { name, value } of nuevo.attributes) if (viejo.getAttribute(name) !== value) viejo.setAttribute(name, value)
+  igualarHijos(viejo, nuevo)
+  return viejo
+}
+
+function igualarHijos(contenedor, molde) {
+  const viejos = [...contenedor.childNodes]
+  const nuevos = [...molde.childNodes]
+  if (viejos.length !== nuevos.length) return contenedor.replaceChildren(...nuevos)
+  nuevos.forEach((n, i) => {
+    const r = igualar(viejos[i], n)
+    if (r !== viejos[i]) viejos[i].replaceWith(r)
+  })
+}
+
+/** Como innerHTML, pero corrigiendo en el lugar (ver igualar). */
+function parchar(contenedor, html) {
+  const plantilla = document.createElement('template')
+  plantilla.innerHTML = html
+  igualarHijos(contenedor, plantilla.content)
+}
+
+/** Curva de iOS para entrar y salir de pantallas. */
+const CURVA_IOS = 'cubic-bezier(0.32, 0.72, 0, 1)'
+const conMovimiento = () => matchMedia('(max-width: 720px)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function renderList() {
   const todos = [...state.chats.values()]
@@ -863,27 +908,34 @@ function transicion(clase) {
   v.classList.remove('entrando', 'saliendo')
   void v.offsetWidth // reinicia la animación si se toca rápido
   v.classList.add(clase)
-  transTimer = setTimeout(() => v.classList.remove(clase), 320)
+  transTimer = setTimeout(() => v.classList.remove(clase), 380)
   return true
 }
 async function abrirChat(id) {
   const chat = state.chats.get(id)
   // El "atrás" se anota ya, dentro del toque: si se anota después de esperar al servidor, el
   // iPhone y Chrome lo saltean al volver (entrada sin gesto del usuario) y se salía al CRM.
-  const anotado = !history.state?.nfChat
   marcarEnHistorial({ nfChat: true })
-  const deshacer = () => anotado && history.state?.nfChat && !state.activo && history.back()
-  // Si otra persona lo está atendiendo, no se entra (ver entrarAlChat). Sin servidor no se
-  // puede preguntar: se entra a leer, y escribir queda bloqueado igual.
-  if (state.activo !== id && !sinServidor() && !(await entrarAlChat(id))) return deshacer()
-  if (state.activo && state.activo !== id) guardarLeido(state.activo)
-  // Los mensajes se piden antes de mostrar el chat: si llegan rápido, el chat entra ya
-  // dibujado (como WhatsApp) en lugar de deslizar el fondo vacío y después los mensajes.
   const turno = ++turnoAbrir
+  // Como WhatsApp, el chat entra enseguida: el permiso y los mensajes se piden a la vez.
+  // Si otra persona lo está atendiendo (ver entrarAlChat), se cierra y se avisa. Sin
+  // servidor no se puede preguntar: se entra a leer, y escribir queda bloqueado igual.
+  let negado = false
+  const permiso = state.activo !== id && !sinServidor() ? entrarAlChat(id) : Promise.resolve(true)
+  permiso.then((ok) => {
+    if (ok || turno !== turnoAbrir) return
+    negado = true
+    if (state.activo === id) cerrarChat()
+    if (history.state?.nfChat && !state.activo) history.back()
+  })
+  if (state.activo && state.activo !== id) guardarLeido(state.activo)
   let llego = false
   const pedido = pedirPagina(id).then((r) => ((llego = true), r))
-  await Promise.race([pedido, new Promise((r) => setTimeout(r, 450))])
-  if (turno !== turnoAbrir) return // mientras esperaba se tocó otro chat
+  // Si ya se abrió en esta sesión, entra con eso. Si no, se espera un instante a los
+  // mensajes para que no entre el fondo vacío y después los mensajes.
+  const previo = leidosEnSesion.get(id)
+  if (!previo) await Promise.race([pedido, new Promise((r) => setTimeout(r, 200))])
+  if (turno !== turnoAbrir || negado) return // mientras esperaba se tocó otro chat
   state.activo = id
   state.mensajes = new Map()
   state.citados = new Map()
@@ -913,7 +965,14 @@ async function abrirChat(id) {
   // Sin servidor no hay integrantes ni "en línea" para pedir: solo se leen los mensajes.
   if (chat?.esGrupo && !sinServidor()) cargarIntegrantes(id).then(() => state.activo === id && renderHead())
   // Si los mensajes ya llegaron, no se muestra "Cargando…" ni un instante.
-  if (!llego) $('#msgList').innerHTML = '<div class="sys">Cargando mensajes…</div>'
+  $('#msgList').dataset.chat = '' // lo primero que se dibuja entra sin animar
+  const conPrevio = !llego && !!previo
+  if (conPrevio) {
+    for (const m of previo.mensajes) state.mensajes.set(m.id, m)
+    state.hayAnteriores = previo.hayAnteriores
+    prepararSinLeer()
+    renderMensajes()
+  } else if (!llego) $('#msgList').innerHTML = '<div class="sys">Cargando mensajes…</div>'
   if (!sinServidor()) {
     api(`/api/chats/${enc(id)}/presencia`, { method: 'POST' })
       .then((p) => p && state.activo === id && onPresencia({ chatId: id, ...p }))
@@ -935,12 +994,13 @@ async function abrirChat(id) {
     }
   }
   if (state.activo !== id) return
+  if (conPrevio) state.mensajes = new Map()
   for (const m of pagina.mensajes) state.mensajes.set(m.id, m)
   state.hayAnteriores = guardado ? false : pagina.hayAnteriores
   prepararSinLeer()
   renderMensajes()
   if (guardado) $('#msgList').insertAdjacentHTML('afterbegin', '<div class="aviso-lectura">Solo lectura: son los mensajes que ya estaban cargados. Lo nuevo aparece cuando vuelva el servidor.</div>')
-  else if (!sinServidor()) marcarLeido(id)
+  else if (!sinServidor() && (await permiso) && state.activo === id) marcarLeido(id)
 }
 
 /** Última página de mensajes de un chat. Nunca falla: el error vuelve en { err }. */
@@ -1131,7 +1191,15 @@ function renderMensajes({ mantenerPosicion = false } = {}) {
   if (hasta < todos.length) {
     partes.push(`<button class="mas-recientes" data-act="bajar">${ic('down')}Ver los mensajes más recientes</button>`)
   }
-  lista.innerHTML = partes.length ? partes.join('') : `<div class="sys" data-vacio>${vacioHtml()}</div>`
+  const primeraVez = lista.dataset.chat !== state.activo
+  lista.dataset.chat = state.activo || ''
+  const nuevos = pintar(lista, partes.length ? partes.join('') : `<div class="sys" data-vacio>${vacioHtml()}</div>`)
+  // Los mensajes que llegan mientras se mira el chat suben suaves, como en la app.
+  if (!primeraVez && conMovimiento()) {
+    for (const el of nuevos.filter((n) => n.dataset.id).slice(-3)) {
+      el.animate([{ opacity: 0, transform: 'translateY(14px) scale(0.97)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: CURVA_IOS })
+    }
+  }
   visibles.filter(esAudio).forEach((m) => actualizarVoz(m.id))
   cargarCitadosFaltantes(visibles)
 
@@ -2122,17 +2190,43 @@ const SECCIONES_MEDIA = [
 ]
 
 /** El panel tiene dos vistas: la ficha y la galería de archivos, como WhatsApp Web. */
-const info = { ficha: null, vista: 'ficha', tab: 'fotos' }
+const info = { ficha: null, vista: 'ficha', tab: 'fotos', turno: 0 }
 
 function alternarInfo() {
   if ($('#infoPane').hidden) cargarInfo()
   else cerrarInfo()
 }
 
-function cerrarInfo() {
-  $('#infoPane').hidden = true
+function cerrarInfo({ animar = false } = {}) {
+  const pane = $('#infoPane')
   info.vista = 'ficha'
+  const turno = ++info.turno
+  if (!animar || pane.hidden || !conMovimiento()) {
+    pane.hidden = true
+    return
+  }
+  // En el celular la ficha sale deslizándose a la derecha, como una pantalla del iPhone.
+  const a = pane.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: 300, easing: CURVA_IOS, fill: 'forwards' })
+  a.onfinish = () => {
+    if (turno === info.turno) pane.hidden = true
+    a.cancel()
+  }
 }
+
+/** Cambio de pantalla dentro de la ficha (ficha ↔ galería): la nueva entra deslizándose. */
+function deslizarInfo(atras) {
+  if (!conMovimiento()) return
+  const desde = atras ? [{ transform: 'translateX(-30%)', opacity: 0.5 }] : [{ transform: 'translateX(100%)' }]
+  $('#infoPane').animate([...desde, { transform: 'none', opacity: 1 }], { duration: 340, easing: CURVA_IOS })
+}
+
+function volverDeGaleria() {
+  info.vista = 'ficha'
+  renderInfo()
+  deslizarInfo(true)
+}
+
+const fichasVistas = new Map() // chatId → ficha: se muestra enseguida al volver a abrirla
 
 /** `jid` permite abrir la ficha de alguien con quien todavía no hay chat (un integrante). */
 async function cargarInfo(jid) {
@@ -2141,15 +2235,29 @@ async function cargarInfo(jid) {
   if (!id) return
   const yaAbierto = !pane.hidden
   if (!yaAbierto) marcarEnHistorial({ nfInfo: true })
+  info.turno++
+  pane.getAnimations().forEach((a) => a.cancel())
   pane.hidden = false
   info.vista = 'ficha'
-  if (!yaAbierto || jid) pane.innerHTML = `${cabeceraFija('Información')}<div class="sys">Cargando…</div>`
+  if (!yaAbierto || jid) {
+    const guardada = fichasVistas.get(id)
+    if (guardada) {
+      info.ficha = guardada
+      renderInfo()
+    } else {
+      pane.innerHTML = `${cabeceraFija('Información')}<div class="sys">Cargando…</div>`
+      delete pane.dataset.vista
+    }
+  }
   try {
     const f = await api(`/api/chats/${enc(id)}/info`)
     if (pane.hidden) return
+    fichasVistas.set(id, f)
+    if (fichasVistas.size > 30) fichasVistas.delete(fichasVistas.keys().next().value)
     info.ficha = f
     renderInfo()
   } catch (err) {
+    if (pane.dataset.vista) return // ya se ve la ficha guardada
     pane.innerHTML = `${cabeceraFija('Información')}<div class="sys">${esc(err.message)}</div>`
   }
 }
@@ -2164,9 +2272,20 @@ const cabeceraFija = (titulo, atras = false) => `<div class="info-fijo">${cabece
 function renderInfo() {
   const f = info.ficha
   if (!f) return
-  $('#infoPane').innerHTML = info.vista === 'media' ? vistaArchivos(f) : vistaFicha(f)
-  $('#infoPane').scrollTop = 0
-  if (info.vista === 'ficha' && $('#crmBloque')) cargarCrm(f.id)
+  const pane = $('#infoPane')
+  const html = info.vista === 'media' ? vistaArchivos(f) : vistaFicha(f)
+  // La misma pantalla se corrige en el lugar (las fotos no se recargan ni parpadean).
+  const vista = `${info.vista}:${info.tab}:${f.id}`
+  if (pane.dataset.vista === vista) parchar(pane, html)
+  else {
+    pane.innerHTML = html
+    pane.scrollTop = 0
+  }
+  pane.dataset.vista = vista
+  if (info.vista === 'ficha' && $('#crmBloque')) {
+    renderCrm() // lo que ya se sabía del cliente, sin "Buscando…" de por medio
+    cargarCrm(f.id)
+  }
 }
 
 /* ---------------- Cliente del CRM (en la ficha del contacto) ---------------- */
@@ -3966,7 +4085,8 @@ function marcarEnHistorial(marca) {
 }
 window.addEventListener('popstate', (e) => {
   if (!$('#lightbox').hidden && !e.state?.nfVisor) ocultarVisor()
-  if (!$('#infoPane').hidden && !e.state?.nfInfo) cerrarInfo()
+  if (!$('#infoPane').hidden && info.vista === 'media' && e.state?.nfInfo && !e.state?.nfGaleria) volverDeGaleria()
+  if (!$('#infoPane').hidden && !e.state?.nfInfo) cerrarInfo({ animar: true })
   if (state.activo && !e.state?.nfChat) cerrarChat()
   if (state.verArchivados && !e.state?.nfArch && !e.state?.nfChat) {
     state.verArchivados = false
@@ -3995,11 +4115,11 @@ function cerrarChat() {
     $('#convEmpty').hidden = false
     for (const sel of ['#convHead', '#messages', '#composer']) $(sel).hidden = true
   }
-  if (anima) setTimeout(vaciar, 320)
+  if (anima) setTimeout(vaciar, 380)
   else vaciar()
   renderRespuesta()
   // La lista se repinta cuando el chat ya salió: repintarla durante la animación se veía como un parpadeo.
-  if (anima) setTimeout(() => !state.activo && renderList(), 330)
+  if (anima) setTimeout(() => !state.activo && renderList(), 390)
   else renderList()
 }
 
@@ -4641,14 +4761,16 @@ document.addEventListener('click', async (e) => {
       $('[data-act="buscar-chat"]')?.click()
       break
     case 'info-archivos':
+      marcarEnHistorial({ nfGaleria: true })
       info.vista = 'media'
       renderInfo()
+      deslizarInfo(false)
       break
     case 'info-volver':
       // Desde la galería se vuelve a la ficha; desde la ficha de otra persona, al chat.
       if (info.vista === 'media') {
-        info.vista = 'ficha'
-        renderInfo()
+        if (history.state?.nfGaleria) return history.back() // vuelve popstate
+        volverDeGaleria()
       } else {
         cargarInfo()
       }
