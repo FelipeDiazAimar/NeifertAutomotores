@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Archive, Download, Eye, EyeOff, FileText, RefreshCw, Smartphone, Upload } from 'lucide-react'
+import { Archive, Download, Eye, EyeOff, FileText, RefreshCw, Upload } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { tokenActual } from '@/crm/services/usuarios.service'
 import { supabase } from '@/services/supabaseClient'
@@ -8,7 +8,6 @@ import { useCrmPerfil } from '@/crm/hooks/useCrmPerfil'
 import { useUiStore } from '@/store/useUiStore'
 import { APP_INSTALADA, instalarApp, useSoloWhatsapp } from '@/crm/lib/appInstalada'
 import { avisosActivos, cambiarAvisos } from '@/crm/lib/avisosWhatsapp'
-import { useMediaQuery } from '@/hooks/useMediaQuery'
 
 // Dirección del servidor de WhatsApp.
 const PANEL_URL = (import.meta.env.VITE_WHATSAPP_PANEL_URL || '').replace(/\/+$/, '')
@@ -290,9 +289,7 @@ const telefonoLegible = (t) => (/^549\d{10}$/.test(t || '') ? `+54 9 ${t.slice(3
 export default function WhatsappPage() {
   const theme = useUiStore((s) => s.theme)
   const setTheme = useUiStore((s) => s.setTheme)
-  const setModoTelefono = useUiStore((s) => s.setModoTelefono)
   const soloWhatsapp = useSoloWhatsapp()
-  const esCelular = useMediaQuery('(max-width: 767px)')
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const iframeRef = useRef(null)
@@ -402,7 +399,7 @@ export default function WhatsappPage() {
     if (listo) enviar({ tipo: 'nf-wa:tema', tema: theme, modo: localStorage.getItem('nf-theme') ? theme : 'sistema' })
   }, [listo, theme, enviar])
 
-  // Modo teléfono: el panel muestra su botón "•••" (con "Volver al CRM") y va directo a los chats.
+  // Modo teléfono (siempre en el celular): el panel muestra su "•••" y va directo a los chats.
   useEffect(() => {
     if (listo) enviar({ tipo: 'nf-wa:modo-tel', activo: soloWhatsapp, instalada: APP_INSTALADA, avisos: avisosActivos() })
   }, [listo, soloWhatsapp, enviar])
@@ -547,16 +544,6 @@ export default function WhatsappPage() {
           <WhatsappIcono className="h-6 w-6" />
           <span className="max-sm:sr-only">WhatsApp</span>
         </h1>
-        {esCelular && (
-          <button
-            type="button"
-            onClick={() => setModoTelefono(true)}
-            className="glass flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-ink"
-          >
-            <Smartphone size={16} />
-            Modo teléfono
-          </button>
-        )}
         {/* Ajustes de administración: en el celular no entran y no hacen falta para chatear. */}
         <div className="max-md:hidden">
           <ControlLectura lectura={lectura} onCambio={tomarAjuste} />

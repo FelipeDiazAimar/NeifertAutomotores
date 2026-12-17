@@ -1332,7 +1332,8 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 @media (max-width: 720px) {
   .inbox.arrastrando::before { visibility: hidden; transition: none !important; }
   .sombra-arrastre { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: rgba(0, 0, 0, 0.28); will-change: opacity; }
-  .sin-anim .info-pane { animation: none !important; }
+  /* Sin ".sin-anim .info-pane { animation: none }": al sacar sin-anim con la ficha a la vista
+     (volver de la galería con el atrás del sistema) el navegador repetía su entrada. */
 }
 
 /* Enlaces en la galería del celular (como WhatsApp): tarjeta con el sitio y abajo el mensaje. */
@@ -1354,11 +1355,8 @@ dialog.dlg .atajo-campo input { border: 0; background: transparent; flex: 1; min
 .enl-ver:active, .enl-sitio:active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .conv-pane .bajar { transition: bottom 0.2s ease; }
 
-/* Lista larga en el celular: las filas que no se ven no se dibujan (el iPhone se trababa
-   moviendo cientos de filas al entrar y salir de un chat). */
-@media (max-width: 720px) {
-  #chatList > .row { content-visibility: auto; contain-intrinsic-size: auto 76px; }
-}
+/* Lista larga en el celular: ya no hace falta content-visibility (se dibujan de a 80 filas,
+   ver renderList). En Android, al deslizar rápido, las filas aparecían encimadas o en blanco. */
 /* Celular: el aviso de quién está en el chat va debajo del nombre, no como etiqueta. */
 @media (max-width: 720px) {
   .modo-tel .conv-head .tag.equipo, .modo-tel .conv-head .tag.atendiendo { display: none; }

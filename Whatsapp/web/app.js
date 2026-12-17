@@ -687,6 +687,22 @@ const conMovimiento = () =>
   !matchMedia('(prefers-reduced-motion: reduce)').matches &&
   !document.documentElement.classList.contains('sin-anim')
 
+/*
+ * Lista larga (hay líneas con casi 2000 chats): se dibujan las primeras filas y se agregan
+ * más al acercarse al final, como la app. Dibujarla entera con cada evento en vivo dejaba
+ * el celular (sobre todo Android) ocupado y se tildaba al tocar cualquier cosa.
+ */
+const FILAS_TANDA = 80
+let filasVisibles = FILAS_TANDA
+document.addEventListener('scroll', (e) => {
+  const el = e.target
+  if (!(el instanceof Element) || !(el.id === 'chatList' || el.classList.contains('list-pane'))) return
+  if (el.scrollTop + el.clientHeight < el.scrollHeight - 1500) return
+  if ($('#chatList').querySelectorAll(':scope > .row').length < filasVisibles) return // ya están todas
+  filasVisibles += FILAS_TANDA
+  pedirLista()
+}, { capture: true, passive: true })
+
 function renderList() {
   const espera = quietoHasta - performance.now()
   if (espera > 0) {
@@ -730,7 +746,7 @@ function renderList() {
   }
   const res = resultadosHtml()
   // Con búsqueda activa, "sin chats" no es un vacío: los mensajes pueden coincidir igual.
-  const cuerpo = filas.length ? filas.map((c) => filaChat(c).trim()) : q && res ? [] : [`<div class="empty">${vacio}</div>`]
+  const cuerpo = filas.length ? filas.slice(0, filasVisibles).map((c) => filaChat(c).trim()) : q && res ? [] : [`<div class="empty">${vacio}</div>`]
   // Los resultados de mensajes pueden ser varios elementos: se separan para pintarlos de a uno.
   const plantillaRes = document.createElement('template')
   plantillaRes.innerHTML = res
