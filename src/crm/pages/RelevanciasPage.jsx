@@ -67,8 +67,9 @@ function FiltroEstado({ valor, onChange }) {
 }
 
 const TIPOS = [
-  { id: 'usados', label: 'Usados', cero: false },
-  { id: 'cero', label: '0 km', cero: true },
+  { id: 'usados', label: 'Usados', nombre: 'usados' },
+  { id: 'cero', label: '0 km', nombre: '0 km' },
+  { id: 'entregas', label: 'Entregas', nombre: 'entregas (vendidos)' },
 ]
 
 /** Columna soltable (acepta drops aunque esté vacía). */
@@ -148,8 +149,7 @@ function Sortable({ vehiculo, posicion, arrastrando }) {
 
 export default function RelevanciasPage() {
   const [tipo, setTipo] = useState('usados')
-  const cero = TIPOS.find((t) => t.id === tipo).cero
-  const { data, isLoading } = useVehiculosRelevancia(cero)
+  const { data, isLoading } = useVehiculosRelevancia(tipo)
   const guardar = useGuardarRelevancias()
   const [activoId, setActivoId] = useState(null)
   // Edición local (mientras se arrastra y hasta que el servidor confirma); null = lo del servidor.
@@ -273,8 +273,8 @@ export default function RelevanciasPage() {
         </div>
       ) : !hayDatos ? (
         <GlassCard className="p-10 text-center">
-          <p className="font-display font-bold text-ink">No hay vehículos en el catálogo de {tipo === 'cero' ? '0 km' : 'usados'}</p>
-          <p className="mt-1 text-sm text-ink-3">Solo aparecen los publicados (disponibles, reservados o vendidos).</p>
+          <p className="font-display font-bold text-ink">No hay vehículos en el catálogo de {TIPOS.find((t) => t.id === tipo).nombre}</p>
+          <p className="mt-1 text-sm text-ink-3">Solo aparecen los publicados: disponibles y reservados en Usados y 0 km, vendidos en Entregas.</p>
         </GlassCard>
       ) : (
         <DndContext

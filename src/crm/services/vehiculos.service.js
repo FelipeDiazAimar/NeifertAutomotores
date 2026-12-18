@@ -178,21 +178,23 @@ export async function eliminar(id) {
   if (error) throw error
 }
 
-// Estados que se ven en el catálogo público (con publicado = true).
-const ESTADOS_EN_CATALOGO = ['disponible', 'reservado', 'vendido']
-
-/** Vehículos visibles en el catálogo de usados (`cero` = false) o de 0 km
- *  (`cero` = true), con lo necesario para distinguirlos y su posición actual
- *  de relevancia. Es la fuente de /crm/relevancias. */
-export async function listarParaRelevancia({ cero = false } = {}) {
+/** Vehículos de cada catálogo público, con lo necesario para distinguirlos y su
+ *  posición actual de relevancia. Mismas reglas que la web: Usados y 0 km
+ *  muestran disponibles y reservados; Entregas, los vendidos (usados y 0 km
+ *  juntos). Es la fuente de /crm/relevancias. */
+export async function listarParaRelevancia({ catalogo = 'usados' } = {}) {
   let q = db()
     .from('vehiculos')
     .select(
       'id, marca, modelo, version, anio, km, color, estado, moneda, precio_contado, patente, duenio_nombre, duenio_apellido, orden_relevancia, es_0km, fotos:vehiculo_fotos(url,es_portada,orden)',
     )
     .eq('publicado', true)
-    .in('estado', ESTADOS_EN_CATALOGO)
-  q = cero ? q.eq('es_0km', true) : q.or('es_0km.is.false,es_0km.is.null')
+  if (catalogo === 'entregas') {
+    q = q.eq('estado', 'vendido')
+  } else {
+    q = q.in('estado', ['disponible', 'reservado'])
+    q = catalogo === 'cero' ? q.eq('es_0km', true) : q.or('es_0km.is.false,es_0km.is.null')
+  }
   const { data, error } = await q
     .order('orden_relevancia', { ascending: true, nullsFirst: false })
     .order('anio', { ascending: false, nullsFirst: false })
