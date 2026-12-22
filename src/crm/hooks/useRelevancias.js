@@ -2,13 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import * as svc from '@/crm/services/vehiculos.service'
 
-/** Vehículos visibles en el catálogo de usados o de 0 km, con su posición de
+/** Vehículos visibles en el catálogo de usados, de 0 km o de entregas, con su posición de
  *  relevancia. Cuelga de ['crm','vehiculos'] para refrescarse con los cambios
  *  de vehículos (y con el realtime de la tabla). */
-export function useVehiculosRelevancia(cero) {
+export function useVehiculosRelevancia(catalogo) {
   return useQuery({
-    queryKey: ['crm', 'vehiculos', 'relevancia', cero ? 'cero' : 'usados'],
-    queryFn: () => svc.listarParaRelevancia({ cero }),
+    queryKey: ['crm', 'vehiculos', 'relevancia', catalogo],
+    queryFn: () => svc.listarParaRelevancia({ catalogo }),
   })
 }
 
