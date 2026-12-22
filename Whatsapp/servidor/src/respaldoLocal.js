@@ -20,6 +20,8 @@ const CLAVE = 'respaldo_local'
 const DIA_MS = 86400e3
 const AVISO_DIAS = () => (Number(process.env.WA_RESPALDO_LOCAL_AVISO_DIAS) > 0 ? Number(process.env.WA_RESPALDO_LOCAL_AVISO_DIAS) : 3)
 
+const COMO = 'Bajalo desde una computadora: WhatsApp → Conexión → Exportar todos los chats (con la ventana angosta: menú ••• → Descargar respaldo completo), y esperá a que termine la descarga. "Respaldar en la nube" es otro respaldo y no cuenta para este aviso.'
+
 const VACIO = { ultimo: null, vigilarDesde: null, ultimoAviso: null, historial: [] }
 
 const almacenPorDefecto = almacenDeEstado(CLAVE)
@@ -80,8 +82,8 @@ export async function revisarRespaldoLocal({ almacen = almacenPorDefecto, ahora 
   if (!configurado) return { avisado: 0 }
   const ultimo = e.ultimo ? new Date(e.ultimo).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) : null
   const descripcion = ultimo
-    ? `El último respaldo local de los chats se hizo el ${ultimo}. Bajá uno desde WhatsApp → Conexión → Exportar todos los chats.`
-    : 'Todavía no se registró ningún respaldo local de los chats. Bajá uno desde WhatsApp → Conexión → Exportar todos los chats.'
+    ? `El último respaldo local de los chats se hizo el ${ultimo}. ${COMO}`
+    : `Todavía no se registró ningún respaldo local de los chats. ${COMO}`
   const usuarios = destinatariosAviso(await rest('usuarios?select=id,rol&activo=eq.true'))
   const avisado = await avisarUsuarios(usuarios, { titulo: `Hace más de ${AVISO_DIAS()} días que no se hace el respaldo local de WhatsApp`, descripcion }, ahora, rest)
   await almacen.guardar({ ...e, ultimoAviso: ahora.toISOString() })

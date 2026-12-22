@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import { once } from 'node:events'
+import { finished } from 'node:stream/promises'
 import fs from 'node:fs'
 import path from 'node:path'
 import express from 'express'
@@ -286,7 +286,7 @@ async function exportarZip(req, res, chats, nombre, { cifrarCon = null } = {}) {
     const r = await exportarConArchivos(zip, chats, { mensajesDe: listarMensajes, leerMedia })
     await zip.terminar()
     // Con cifrado, "terminó" es cuando salió el último byte: recién ahí cuenta como respaldo hecho.
-    if (cifrador && !res.writableFinished) await once(res, 'finish')
+    if (cifrador) await finished(res)
     return { chats: chats.length, ...r }
   } catch (err) {
     // La descarga ya empezó: no se puede avisar con un error, se corta.

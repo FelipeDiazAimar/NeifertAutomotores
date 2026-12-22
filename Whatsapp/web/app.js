@@ -200,8 +200,10 @@ async function elegirExportacion(titulo) {
  * El servidor lo anota en el historial; si le falta la clave de cifrado, avisa en vez de bajar uno sin cifrar.
  */
 async function exportarTodo() {
+  if (NUBE) return toast('La PC servidor está apagada: el respaldo se baja con el servidor encendido.', 6000)
   // Sin la clave de cifrado el servidor no hace el respaldo (nunca sale uno sin cifrar): se avisa antes de bajar.
   if (state.config && state.config.respaldoCifrado === false) return toast('Falta WA_BACKUP_CLAVE en la configuración del servidor: el respaldo local va siempre cifrado.', 9000)
+  if (matchMedia('(hover: none)').matches && !(await confirmar('Baja todos los chats con sus fotos, audios y videos: puede pesar varios GB. Conviene hacerlo desde una computadora, o con wifi.', { titulo: '¿Descargar el respaldo en este teléfono?', aceptar: 'Descargar', icono: 'download' }))) return
   bajarDirecto('/api/exportar')
   toast('Descargando el respaldo completo (cifrado). Con muchas fotos y videos tarda: el navegador muestra el avance.', 9000)
 }
@@ -4648,7 +4650,7 @@ async function renderSofia() {
   }, 30_000)
 }
 
-/** Respaldo programado de los mensajes (solo quien maneja la línea): último bueno, si se pudo leer de vuelta y "Respaldar ahora". */
+/** Respaldo programado de los mensajes (solo quien maneja la línea): último bueno, si se pudo leer de vuelta y "Respaldar en la nube". */
 async function renderRespaldoMensajes() {
   if (!puede.linea()) return
   const el = $('#respaldoMsgCard')
@@ -4669,10 +4671,11 @@ async function renderRespaldoMensajes() {
   const ultimoLocal = loc?.ultimo ? new Date(loc.ultimo).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : null
   const detalleLocal = loc?.historial?.[0]
   el.innerHTML = `<div class="toggle-row"><div>${fecha ? `Respaldo en la nube: ${esc(fecha)}` : 'Respaldo en la nube: todavía no hay'}<span>${esc(estado)}${r.ultimoOk ? ` · ${fmtNum(r.chats)} chats · ${fmtNum(r.mensajes)} mensajes` : ''}</span></div>
-    <button class="btn ghost" data-act="respaldar-mensajes" ${r.activo && !r.corriendo ? '' : 'disabled'}>${ic('download')}${r.corriendo ? 'Respaldando…' : 'Respaldar ahora'}</button></div>
+    <button class="btn ghost" data-act="respaldar-mensajes" ${r.activo && !r.corriendo ? '' : 'disabled'}>${ic('download')}${r.corriendo ? 'Respaldando…' : 'Respaldar en la nube'}</button></div>
     <p class="card-sub">En la nube: cada 2 días, solo el texto (las fotos y archivos ya están en R2), cifrado. Si deja de funcionar se avisa solo al administrador.</p>
-    <div class="toggle-row"><div>${ultimoLocal ? `Respaldo local: ${esc(ultimoLocal)}` : 'Respaldo local: todavía no se hizo ninguno'}<span>${loc?.atrasado ? `⚠ Hace ${loc.diasSinRespaldo} días sin respaldo local` : 'Al día'}${detalleLocal ? ` · ${fmtNum(detalleLocal.chats)} chats · ${fmtNum(detalleLocal.mensajes)} mensajes${detalleLocal.usuario ? ` · ${esc(detalleLocal.usuario)}` : ''}` : ''}</span></div></div>
-    <p class="card-sub">Local: el que se baja con "Exportar todos los chats" y se guarda en la PC o en un disco. Queda anotado cada vez. Si pasan más de ${loc?.avisoDias || 3} días sin uno, se avisa a admin, dueño y a quienes marques abajo. Se pueden solapar entre sí: al cargarlos no se duplica nada.</p>
+    <div class="toggle-row"><div>${ultimoLocal ? `Respaldo local: ${esc(ultimoLocal)}` : 'Respaldo local: todavía no se hizo ninguno'}<span>${loc?.atrasado ? `⚠ Hace ${loc.diasSinRespaldo} días sin respaldo local` : 'Al día'}${detalleLocal ? ` · ${fmtNum(detalleLocal.chats)} chats · ${fmtNum(detalleLocal.mensajes)} mensajes${detalleLocal.usuario ? ` · ${esc(detalleLocal.usuario)}` : ''}` : ''}</span></div>
+    <button class="btn ghost" data-act="exportar-todo">${ic('download')}Descargar</button></div>
+    <p class="card-sub">Local: el que se descarga completo y se guarda en la PC o en un disco. Queda anotado cuando termina la descarga; el de la nube no cuenta como local. Si pasan más de ${loc?.avisoDias || 3} días sin uno, se avisa a admin, dueño y a quienes marques abajo. Se pueden solapar entre sí: al cargarlos no se duplica nada.</p>
     <div id="avisarRespaldo"></div>`
   renderAvisarRespaldo()
 }
@@ -5269,7 +5272,7 @@ document.addEventListener('click', async (e) => {
       toast('Respaldando los mensajes…', 600000)
       try {
         const r = await api('/api/respaldo/mensajes', { method: 'POST' })
-        toast(`Respaldo listo y verificado: ${fmtNum(r.chats)} chats, ${fmtNum(r.mensajes)} mensajes.`, 5000)
+        toast(`Respaldo en la nube listo y verificado: ${fmtNum(r.chats)} chats, ${fmtNum(r.mensajes)} mensajes.`, 5000)
       } catch (err) {
         toast(`No se pudo respaldar: ${err.message}`, 8000)
       }

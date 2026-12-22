@@ -258,7 +258,18 @@ export function zipEnVivo(destino) {
   const escribir = async (partes) => {
     for (const p of partes) {
       if (destino.destroyed) throw new Error('Se canceló la descarga')
-      if (!destino.write(p)) await new Promise((r) => destino.once('drain', r))
+      if (destino.write(p)) continue
+      // Si se corta la descarga nunca llega 'drain': sin escuchar 'close' quedaba colgada para siempre, sin anotarse.
+      await new Promise((r) => {
+        const seguir = () => {
+          destino.off('drain', seguir)
+          destino.off('close', seguir)
+          r()
+        }
+        destino.on('drain', seguir)
+        destino.on('close', seguir)
+      })
+      if (destino.destroyed) throw new Error('Se canceló la descarga')
     }
   }
   return {

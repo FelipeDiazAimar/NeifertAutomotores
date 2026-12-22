@@ -1,3 +1,4 @@
+import { PassThrough } from 'node:stream'
 import zlib from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { carpetaDeChat, crearZip, exportarConArchivos, nombreArchivo, textoDeChat, zipEnVivo } from '../src/exportar.js'
@@ -105,4 +106,11 @@ describe('exportar chats', () => {
     expect(carpetaDeChat({ nombre: 'Juan Jr.', telefono: '+54 9 11', esGrupo: false })).toBe('54911 - Juan Jr')
     expect(carpetaDeChat({ nombre: '+54 9 11', telefono: '+54 9 11', esGrupo: false })).toBe('54911')
   })
+})
+
+it('si se corta la descarga mientras espera, tira error en vez de quedar colgada', async () => {
+  const destino = new PassThrough({ highWaterMark: 1 }) // nadie lee: queda esperando 'drain'
+  const agregando = zipEnVivo(destino).agregar('foto.jpg', Buffer.alloc(1000), { comprimir: false })
+  setImmediate(() => destino.destroy())
+  await expect(agregando).rejects.toThrow('Se canceló la descarga')
 })
