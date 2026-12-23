@@ -203,9 +203,9 @@ async function exportarTodo() {
   if (NUBE) return toast('La PC servidor está apagada: el respaldo se baja con el servidor encendido.', 6000)
   // Sin la clave de cifrado el servidor no hace el respaldo (nunca sale uno sin cifrar): se avisa antes de bajar.
   if (state.config && state.config.respaldoCifrado === false) return toast('Falta WA_BACKUP_CLAVE en la configuración del servidor: el respaldo local va siempre cifrado.', 9000)
-  if (matchMedia('(hover: none)').matches && !(await confirmar('Baja todos los chats con sus fotos, audios y videos: puede pesar varios GB. Conviene hacerlo desde una computadora, o con wifi.', { titulo: '¿Descargar el respaldo en este teléfono?', aceptar: 'Descargar', icono: 'download' }))) return
+  if (matchMedia('(hover: none)').matches && !(await confirmar('Baja los chats con sus fotos, audios y videos (la primera vez, todo): puede pesar varios GB. Conviene hacerlo desde una computadora, o con wifi.', { titulo: '¿Descargar el respaldo en este teléfono?', aceptar: 'Descargar', icono: 'download' }))) return
   bajarDirecto('/api/exportar')
-  toast('Descargando el respaldo completo (cifrado). Con muchas fotos y videos tarda: el navegador muestra el avance.', 9000)
+  toast('Descargando el respaldo (cifrado). Con muchas fotos y videos tarda: el navegador muestra el avance.', 9000)
 }
 
 /*
@@ -4675,7 +4675,7 @@ async function renderRespaldoMensajes() {
     <p class="card-sub">En la nube: cada 2 días, solo el texto (las fotos y archivos ya están en R2), cifrado. Si deja de funcionar se avisa solo al administrador.</p>
     <div class="toggle-row"><div>${ultimoLocal ? `Respaldo local: ${esc(ultimoLocal)}` : 'Respaldo local: todavía no se hizo ninguno'}<span>${loc?.atrasado ? `⚠ Hace ${loc.diasSinRespaldo} días sin respaldo local` : 'Al día'}${detalleLocal ? ` · ${fmtNum(detalleLocal.chats)} chats · ${fmtNum(detalleLocal.mensajes)} mensajes${detalleLocal.usuario ? ` · ${esc(detalleLocal.usuario)}` : ''}` : ''}</span></div>
     <button class="btn ghost" data-act="exportar-todo">${ic('download')}Descargar</button></div>
-    <p class="card-sub">Local: el que se descarga completo y se guarda en la PC o en un disco. Queda anotado cuando termina la descarga; el de la nube no cuenta como local. Si pasan más de ${loc?.avisoDias || 3} días sin uno, se avisa a admin, dueño y a quienes marques abajo. Se pueden solapar entre sí: al cargarlos no se duplica nada.</p>
+    <p class="card-sub">Local: el que se descarga y se guarda en la PC o en un disco. El primero es completo y los siguientes traen lo nuevo: guardalos todos. Queda anotado apenas tocás el botón; el de la nube no cuenta como local. Si pasan más de ${loc?.avisoDias || 7} días sin uno, se avisa a admin, dueño y a quienes marques abajo. Se pueden solapar entre sí: al cargarlos no se duplica nada.</p>
     <div id="avisarRespaldo"></div>`
   renderAvisarRespaldo()
 }

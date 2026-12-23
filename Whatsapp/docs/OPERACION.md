@@ -126,19 +126,21 @@ archivos ya están en R2) en `respaldo/mensajes/AAAA-MM-DD.enc`, cifrado con la 
 
 ### Respaldo local (el que se baja a mano)
 
-Es el de **Conexión → Exportar todos los chats**, que se guarda en la PC o en un disco. Es **siempre
-completo** (todos los chats con todos sus archivos descargados) y **siempre cifrado** con
+Es el de **Conexión → Exportar todos los chats**, que se guarda en la PC o en un disco. El primero es
+**completo** (todos los chats con sus archivos descargados); los siguientes traen **solo lo nuevo** desde el
+último que terminó de bajarse, repitiendo 2 días. Hay que **guardarlos todos**. Va **siempre cifrado** con
 `WA_BACKUP_CLAVE`, igual que el de la nube: sale un solo archivo `.enc`, cifrado de a trozos (aguanta
 varios GB sin cargarse en memoria). Sin la clave el servidor no lo hace. Se abre con **Cargar
 respaldo** (acepta el `.enc`) o, sin el panel, con `npm run descifrar-respaldo -- archivo.enc`.
 
-Cada vez que termina bien queda anotado en la base (`wa.estado`, clave `respaldo_local`): cuándo,
+Apenas se toca el botón (sin esperar a que termine la descarga) queda anotado en la base (`wa.estado`, clave `respaldo_local`): cuándo,
 quién, cuántos chats, mensajes y archivos y hasta qué mensaje llega (los últimos 120). La tarjeta de
 Conexión y Admin → Respaldos de WhatsApp muestran el historial.
 
-- **Aviso**: si pasan más de `WA_RESPALDO_LOCAL_AVISO_DIAS` días (3 por defecto) sin ninguno, se crea
-  la alerta "Hace más de 3 días que no se hace el respaldo local de WhatsApp" para admin, dueño
-  y los empleados marcados en Conexión → "Avisar si falta el respaldo local", una vez cada 24 h.
+- **Aviso**: si pasan más de `WA_RESPALDO_LOCAL_AVISO_DIAS` días (7 por defecto) sin ninguno, se crea
+  la alerta "Hace más de 7 días que no se hace el respaldo local de WhatsApp" para admin, dueño
+  y los empleados marcados en Conexión → "Avisar si falta el respaldo local", una vez por semana. Al tocar el botón, las
+  alertas pendientes se marcan como hechas.
   El primer día que se instala no avisa: cuenta desde que se empezó a vigilar.
 - **Solapados**: los respaldos pueden repetirse un poco entre sí a propósito. "Importar respaldo"
   cuenta los mensajes iguales (mismo minuto, lado y texto): suma solo los que faltan, no duplica

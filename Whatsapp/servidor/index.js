@@ -27,7 +27,7 @@ import { agentes, emitir, log, marcarViendo, ocupanteDe, suscribir, ultimosLogs 
 import { cerrarSesion, exigirCabecera, exigirEscritura, exigirLinea, exigirSesion, iniciarSesion, sesionActual, sinUsuario } from './src/auth.js'
 import { vigilarAlertas } from './src/alertas.js'
 import { respaldarMensajes, vigilarRespaldoMensajes, vistaRespaldoMensajes } from './src/respaldoMensajes.js'
-import { registrarRespaldoLocal, vigilarRespaldoLocal, vistaRespaldoLocal } from './src/respaldoLocal.js'
+import { completarRespaldoLocal, desdeRespaldoLocal, registrarRespaldoLocal, vigilarRespaldoLocal, vistaRespaldoLocal } from './src/respaldoLocal.js'
 import { crearCifrador, descifrarArchivo, esRespaldoCifrado } from './src/cifradoFlujo.js'
 import { auditar, ultimasAcciones } from './src/auditoria.js'
 import { buscarMensaje, buscarMensajes, cerrarAlmacen, claveMedia, config, iniciarAlmacen, listarChats, listarMensajes, organizarCarpetas, paginaDeMensajes, setConfig, usoAlmacenamiento, vistaMensaje } from './src/almacen.js'
@@ -272,7 +272,7 @@ app.get('/api/chats/:id/mensajes/:msgId', ruta((req) => {
  * de a un archivo por vez mientras se arma, así que la descarga empieza enseguida.
  */
 const leerMedia = (jid, m) => leerGuardado(claveMedia(jid, m.media.archivo))
-async function exportarZip(req, res, chats, nombre, { cifrarCon = null } = {}) {
+async function exportarZip(req, res, chats, nombre, { cifrarCon = null, mensajesDe = listarMensajes } = {}) {
   res.attachment(nombre).type(cifrarCon ? 'application/octet-stream' : 'application/zip')
   res.setHeader('Cache-Control', 'no-store')
   // Con clave, el .zip sale cifrado de a trozos (src/cifradoFlujo.js): nunca pasa sin cifrar por la red ni por el disco.
@@ -283,7 +283,7 @@ async function exportarZip(req, res, chats, nombre, { cifrarCon = null } = {}) {
   }
   const zip = zipEnVivo(cifrador || res)
   try {
-    const r = await exportarConArchivos(zip, chats, { mensajesDe: listarMensajes, leerMedia })
+    const r = await exportarConArchivos(zip, chats, { mensajesDe, leerMedia })
     await zip.terminar()
     // Con cifrado, "terminó" es cuando salió el último byte: recién ahí cuenta como respaldo hecho.
     if (cifrador) await finished(res)
@@ -371,29 +371,33 @@ app.post('/api/importar/procesar', exigirLinea, accion('importar_respaldo', (req
   })()
   return { ok: true }
 }, (req) => ({ nombre: String(req.body?.nombre || '').slice(0, 200) })))
-// Todos los chats = el respaldo LOCAL (src/respaldoLocal.js): cuando termina bien se anota en la base y
-// de ahí sale el aviso si pasan días sin ninguno.
-const resumenDeExportacion = (chats) => {
+// Todos los chats = el respaldo LOCAL (src/respaldoLocal.js): al pedirlo se anota en la base (sin esperar a
+// que termine la descarga) y de ahí sale el aviso si pasan días sin ninguno.
+const resumenDeExportacion = (chats, mensajesDe) => {
   let mensajes = 0
   let hasta = 0
   for (const c of chats) {
-    const lista = listarMensajes(c.id)
+    const lista = mensajesDe(c.id)
     mensajes += lista.length
     for (const m of lista) if (m.ts > hasta) hasta = m.ts
   }
   return { chats: chats.length, mensajes, hasta }
 }
-// El respaldo local es SIEMPRE completo (todos los chats con todos sus archivos descargados) y cifrado con
-// WA_BACKUP_CLAVE, igual que el de la nube. Sin la clave no se hace: nunca sale uno sin cifrar.
+// El primer respaldo local es completo (todos los chats con sus archivos); los siguientes traen solo lo nuevo desde
+// el último que terminó de bajarse, repitiendo 2 días. Siempre va cifrado con WA_BACKUP_CLAVE, igual que el de la nube. Sin la clave no se hace: nunca sale uno sin cifrar.
 // Se abre con "Cargar respaldo" en el panel o con `npm run descifrar-respaldo`.
 // Lo puede bajar cualquiera que entra a la bandeja (ya ve esos chats); cargar uno sigue siendo de administradores.
 app.get('/api/exportar', accion('exportar_chats', async (req, res) => {
   if (!BACKUP_CLAVE) throw Object.assign(new Error('Falta WA_BACKUP_CLAVE en la configuración del servidor: el respaldo local va siempre cifrado.'), { status: 400 })
-  const chats = listarChats()
-  const resumen = resumenDeExportacion(chats)
+  const desde = await desdeRespaldoLocal()
+  const mensajesDe = desde ? (id) => listarMensajes(id).filter((m) => m.ts >= desde) : listarMensajes
+  const chats = desde ? listarChats().filter((c) => mensajesDe(c.id).length) : listarChats()
+  const resumen = resumenDeExportacion(chats, mensajesDe)
+  const nombre = `Respaldo de WhatsApp Neifert ${hoyIso()}${desde ? ` (desde ${new Date(desde * 1000).toLocaleDateString('sv-SE')})` : ''}.enc`
   const usuario = req.usuario?.nombre || req.usuario?.usuario || null
-  const r = await exportarZip(req, res, chats, `Respaldo de WhatsApp Neifert ${hoyIso()}.enc`, { cifrarCon: BACKUP_CLAVE })
-  await registrarRespaldoLocal({ ...resumen, archivos: r.archivos, usuario, conArchivos: true, cifrado: true })
+  const registro = await registrarRespaldoLocal({ ...resumen, desde, usuario, conArchivos: true, cifrado: true })
+  const r = await exportarZip(req, res, chats, nombre, { cifrarCon: BACKUP_CLAVE, mensajesDe })
+  if (registro) await completarRespaldoLocal(registro.ts, r)
 }, () => ({})))
 // Respaldo programado de los mensajes (src/respaldoMensajes.js): el estado y "respaldar ahora".
 app.get('/api/respaldo/mensajes', exigirLinea, ruta(async () => ({ ...vistaRespaldoMensajes(), local: await vistaRespaldoLocal() })))
