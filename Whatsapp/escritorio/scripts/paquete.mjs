@@ -24,7 +24,7 @@ export function versionNueva() {
   let modificado = false
   try {
     commit = execSync('git rev-parse --short HEAD', { cwd: WHATSAPP }).toString().trim()
-    modificado = execSync('git status --porcelain -- servidor web', { cwd: WHATSAPP }).toString().trim() !== ''
+    modificado = execSync('git status --porcelain -- servidor web escritorio/registros.cjs', { cwd: WHATSAPP }).toString().trim() !== ''
   } catch {}
   return { version: `${fecha}-${commit}${modificado ? '-mod' : ''}`, commit, modificado }
 }
@@ -38,6 +38,8 @@ export function armarServidor(destino) {
     fs.cpSync(path.join(servidor, item), path.join(destinoServidor, item), { recursive: true })
   }
   fs.cpSync(path.join(WHATSAPP, 'web'), path.join(destino, 'web'), { recursive: true })
+  // Las explicaciones de los errores: las usan la app y el servidor (src/eventos.js).
+  fs.cpSync(path.join(ESCRITORIO, 'registros.cjs'), path.join(destino, 'escritorio', 'registros.cjs'))
   for (const prohibido of ['.env', 'data', 'test']) {
     if (fs.existsSync(path.join(destinoServidor, prohibido))) throw new Error(`No debería haberse copiado ${prohibido}`)
   }

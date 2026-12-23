@@ -32,13 +32,33 @@ vi.mock('pg', () => ({
   },
 }))
 
-const { handleWhatsappLectura, hostNormalizado } = await import('../whatsappLectura.js')
+const { handleWhatsappLectura, hostNormalizado, vistaRegistroGuardado } = await import('../whatsappLectura.js')
 
 function pedir(ruta, host, env = {}) {
   const req = { method: 'GET', headers: { host }, query: {} }
   const res = { statusCode: 200, headers: {}, cuerpo: null, setHeader(k, v) { this.headers[k] = v }, end(c) { this.cuerpo = c ? JSON.parse(c) : null } }
   return handleWhatsappLectura(req, res, { env: { WA_DATABASE_URL: 'postgres://x', ...env }, ruta }).then(() => res)
 }
+
+describe('actividad del servidor con la PC apagada', () => {
+  const ahora = 1_800_000_000_000
+  const registro = { items: [{ ts: ahora - 600e3, nivel: 'ok', texto: 'WhatsApp conectado' }] }
+
+  it('si dejó de latir, arriba dice desde cuándo no hay señal', () => {
+    const r = vistaRegistroGuardado(registro, ahora - 300e3, ahora)
+    expect(r).toHaveLength(2)
+    expect(r[0]).toMatchObject({ ts: ahora - 300e3, nivel: 'error', texto: expect.stringMatching(/Sin señal/) })
+  })
+
+  it('si sigue latiendo, el problema es el túnel', () => {
+    expect(vistaRegistroGuardado(registro, ahora - 20e3, ahora)[0].texto).toMatch(/prendida pero no se llega/)
+  })
+
+  it('si cerró bien (sin latido) queda el registro como está; sin nada guardado, vacío', () => {
+    expect(vistaRegistroGuardado(registro, undefined, ahora)).toEqual(registro.items)
+    expect(vistaRegistroGuardado(undefined, undefined, ahora)).toEqual([])
+  })
+})
 
 describe('vista sin conexión: cada CRM ve la línea de su servidor', () => {
   beforeEach(() => {

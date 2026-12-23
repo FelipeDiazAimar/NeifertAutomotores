@@ -287,6 +287,36 @@ async function estadoSofia(env, linea) {
   return vistaSofiaGuardada(rows[0]?.valor, Date.now())
 }
 
+/**
+ * Actividad del servidor con la PC apagada: lo último que copió a la base (Whatsapp/servidor/src/registroNube.js)
+ * y, arriba de todo, qué se sabe del corte. `latido` es el ts del último latido (cada 30 s); si el servidor
+ * cerró bien, no hay.
+ */
+const LATIDO_VENCE_MS = 90e3
+export function vistaRegistroGuardado(registro, latido, ahora = Date.now()) {
+  const items = registro?.items || []
+  if (!latido) return items
+  const vivo = ahora - latido < LATIDO_VENCE_MS
+  const corte = vivo
+    ? {
+        ts: ahora, nivel: 'error', origen: 'Túnel', texto: 'La PC servidor está prendida pero no se llega a ella',
+        que: 'El servidor sigue dando señales a la base, pero el CRM no puede entrar: lo que falla es el túnel de Cloudflare.',
+        hacer: 'Suele volver solo. Si sigue, en la PC: ícono de la app → "Reiniciar el servidor", o cerrar y abrir la app.',
+      }
+    : {
+        ts: latido, nivel: 'error', origen: 'PC servidor', texto: 'Sin señal de la PC servidor desde esta hora',
+        que: 'Dejó de avisar que está viva sin cerrarse bien: se cortó la luz o internet, se suspendió o se apagó. Desde afuera no se puede distinguir cuál.',
+        hacer: 'Fijate si la PC está prendida y con internet. Al volver, el servidor anota cuánto estuvo caído y qué se sabe del motivo.',
+      }
+  return [corte, ...items]
+}
+
+async function registroGuardado(env, linea) {
+  const { rows } = await base(env).query("select clave, valor from wa.estado where linea = $1 and clave in ('registro', 'servidor')", [linea])
+  const valor = Object.fromEntries(rows.map((r) => [r.clave, r.valor]))
+  return vistaRegistroGuardado(valor.registro, valor.servidor?.ts)
+}
+
 /** Mismos roles que el servidor del WhatsApp. En modo lectura nadie escribe ni maneja la línea. */
 function puedeEntrar(env, rol) {
   const roles = [
@@ -320,7 +350,7 @@ async function usuarioDelCrm(env, token) {
   if (!fila?.activo || !puedeEntrar(env, fila.rol)) {
     throw fallo(403, 'Tu usuario del CRM no tiene acceso al WhatsApp. Pedíselo a un administrador.', { login: true })
   }
-  return { id: fila.id, nombre: fila.nombre || fila.usuario || 'Sin nombre', rol: fila.rol, escribir: false, linea: false }
+  return { id: fila.id, nombre: fila.nombre || fila.usuario || 'Sin nombre', rol: fila.rol, escribir: false, linea: false, registro: lista(env.WHATSAPP_ROLES_LINEA ?? 'admin,dueno').includes(fila.rol) }
 }
 
 /* ---------------- Lecturas ---------------- */
@@ -585,7 +615,9 @@ async function atender(env, req, res, ruta) {
       motivoOcultos: lectura.habilitada ? null : lectura.motivo || 'admin',
     }
   }
-  if (seccion === 'agentes' || seccion === 'log') return []
+  if (seccion === 'agentes') return []
+  // La actividad del servidor, solo para los que manejan la línea (como en el servidor).
+  if (seccion === 'log') return usuario.registro ? registroGuardado(env, linea) : []
   if (seccion === 'sofia') return estadoSofia(env, linea)
   if (seccion === 'buscar') return buscar(env, linea, q)
   if (seccion === 'chats' && !jid) return listarChats(env, linea)

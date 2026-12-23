@@ -94,7 +94,7 @@ function VerificandoLinea() {
  * del servidor: acá solo se elige. El archivo del respaldo se elige acá porque desde
  * adentro del panel (otra página) el navegador no deja abrir el selector de archivos.
  */
-function ControlHistorial({ enviar, puedeCargar }) {
+function ControlHistorial({ enviar, puedeCargar, descarga }) {
   const [abierto, setAbierto] = useState(false)
   const archivoRef = useRef(null)
 
@@ -123,11 +123,23 @@ function ControlHistorial({ enviar, puedeCargar }) {
         onClick={() => setAbierto((v) => !v)}
         aria-expanded={abierto}
         aria-haspopup="menu"
-        className="glass flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-semibold text-ink transition-colors hover:text-[#1a9e52] dark:hover:text-whatsapp"
-        title="Descargar o cargar el historial de chats"
+        className="group glass relative flex h-9 items-center gap-2 overflow-hidden rounded-full px-3.5 text-sm font-semibold text-ink transition-colors hover:text-[#1a9e52] dark:hover:text-whatsapp"
+        title={descarga ? descarga.texto : 'Descargar o cargar el historial de chats'}
       >
-        <Archive size={16} />
-        Historial
+        {/* Mientras baja el respaldo, el botón se va pintando; al pasar el mouse dice el porcentaje. */}
+        {descarga && (
+          <span
+            data-testid="historial-avance"
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 bg-whatsapp/35 transition-[width] duration-700"
+            style={{ width: `${descarga.pct}%` }}
+          />
+        )}
+        <Archive size={16} className="relative" />
+        <span className="relative grid">
+          <span className={cn('col-start-1 row-start-1', descarga && 'group-hover:invisible')}>Historial</span>
+          {descarga && <span className="invisible col-start-1 row-start-1 text-center tabular-nums group-hover:visible">{descarga.pct}%</span>}
+        </span>
       </button>
       <input ref={archivoRef} type="file" accept=".zip,.rar,.enc" hidden onChange={alElegir} />
 
@@ -298,6 +310,7 @@ export default function WhatsappPage() {
   const [listo, setListo] = useState(false)
   const [error, setError] = useState('')
   const [estado, setEstado] = useState(null) // lo que avisa el panel: conexión, teléfono, vista…
+  const [descarga, setDescarga] = useState(null) // avance del respaldo que se está bajando: { pct, texto }
   const [lectura, setLectura] = useState(null) // ajuste de la vista sin conexión
   // Cada respuesta trae el ajuste (chats visibles u ocultos). Ocultar no borra nada.
   const tomarAjuste = useCallback((l) => {
@@ -310,6 +323,7 @@ export default function WhatsappPage() {
     setServidor('probando')
     setListo(false)
     setEstado(null)
+    setDescarga(null)
     setIntento((n) => n + 1)
   }, [])
 
@@ -500,6 +514,9 @@ export default function WhatsappPage() {
         enviar({ tipo: 'nf-wa:avisos-estado', ...(await cambiarAvisos(!!e.data.activar)) })
       } else if (tipo === 'nf-wa:estado') {
         setEstado(e.data)
+      } else if (tipo === 'nf-wa:descarga') {
+        // Sin porcentaje: terminó, se cortó o no hay noticias (el panel lo dice).
+        setDescarga(Number.isFinite(e.data.pct) ? { pct: e.data.pct, texto: String(e.data.texto || '') } : null)
       } else if (tipo === 'nf-wa:abrir' && typeof e.data.ruta === 'string' && /^\/crm\//.test(e.data.ruta)) {
         // "Ver ficha" en el panel: abre la pantalla del CRM (solo rutas del CRM).
         navigate(e.data.ruta)
@@ -580,7 +597,7 @@ export default function WhatsappPage() {
             {/* Descargar el respaldo: todos. Cargar uno: solo administradores (puedeHistorial). */}
             {!enLectura && (estado.puedeRespaldar || estado.puedeHistorial) && (
               <div className="max-md:hidden">
-                <ControlHistorial enviar={enviar} puedeCargar={!!estado.puedeHistorial} />
+                <ControlHistorial enviar={enviar} puedeCargar={!!estado.puedeHistorial} descarga={descarga} />
               </div>
             )}
 

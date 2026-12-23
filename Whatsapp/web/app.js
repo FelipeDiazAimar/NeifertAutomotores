@@ -204,36 +204,45 @@ async function exportarTodo() {
   // Sin la clave de cifrado el servidor no hace el respaldo (nunca sale uno sin cifrar): se avisa antes de bajar.
   if (state.config && state.config.respaldoCifrado === false) return toast('Falta WA_BACKUP_CLAVE en la configuración del servidor: el respaldo local va siempre cifrado.', 9000)
   if (matchMedia('(hover: none)').matches && !(await confirmar('Baja los chats con sus fotos, audios y videos (la primera vez, todo): puede pesar varios GB. Conviene hacerlo desde una computadora, o con wifi.', { titulo: '¿Descargar el respaldo en este teléfono?', aceptar: 'Descargar', icono: 'download' }))) return
-  bajarDirecto(`/api/exportar?pestana=${PESTANA}`)
+  bajarDirecto('/api/exportar')
   $('#descarga').hidden = false
   avanceDescarga({ estado: 'bajando' })
 }
 
-/** Barra de la descarga del respaldo: el servidor informa cuánto mandó (evento "exportacion"). */
+/**
+ * Avance de la descarga del respaldo: el servidor informa cuánto mandó (evento "exportacion"). Dentro del
+ * CRM se pinta el botón "Historial"; la tarjeta queda para el teléfono y el panel suelto (ver .descarga).
+ */
 let descargaTimer = null
 function avanceDescarga({ estado, hechos = 0, total = 0 }) {
-  const poner = (titulo, texto) => {
+  const poner = (titulo, texto, pct = null) => {
+    avisarAlCrm({ tipo: 'nf-wa:descarga', pct, texto })
     // El título se lee en voz alta (role="status"): solo se toca cuando cambia.
     if ($('#descargaTitulo').textContent !== titulo) $('#descargaTitulo').textContent = titulo
     $('#descargaTexto').textContent = texto
+  }
+  // Con la tarjeta escondida, cómo terminó se dice con un aviso corto.
+  const terminar = (titulo, texto) => {
+    poner(titulo, texto)
+    if (!$('#descarga').getClientRects().length) toast(`${titulo}. ${texto}`, 10000)
   }
   clearTimeout(descargaTimer)
   const barra = $('#descargaBarra')
   if (estado === 'bajando') {
     const pct = total ? Math.min(99, Math.floor((hechos / total) * 100)) : 0
     barra.value = pct
-    poner('Descargando el respaldo…', `${total ? `${pct}% · ${fmtBytes(hechos)} de ${fmtBytes(total)}. ` : ''}No cierres el navegador ni apagues la PC hasta que termine.`)
+    poner('Descargando el respaldo…', `${total ? `${pct}% · ${fmtBytes(hechos)} de ${fmtBytes(total)}. ` : ''}No cierres el navegador ni apagues la PC hasta que termine.`, pct)
     // Si el servidor se reinicia o se corta internet, no llega ningún aviso más.
-    descargaTimer = setTimeout(() => poner('Sin noticias de la descarga', 'Fijate en las descargas del navegador si sigue. Si se cortó, volvé a tocar Exportar.'), 180_000)
+    descargaTimer = setTimeout(() => terminar('Sin noticias de la descarga', 'Fijate en las descargas del navegador si sigue. Si se cortó, volvé a tocar Exportar.'), 180_000)
     return
   }
   // Terminó o se cortó: se muestra aunque hayan ocultado la barra.
   $('#descarga').hidden = false
   if (estado === 'lista') {
     barra.value = 100
-    poner('Respaldo descargado', 'Guardá el archivo .enc junto con los anteriores: cada uno trae una parte.')
+    terminar('Respaldo descargado', 'Guardá el archivo .enc junto con los anteriores: cada uno trae una parte.')
   } else {
-    poner('La descarga se cortó', 'No quedó ningún respaldo. Volvé a tocar Exportar y dejala terminar.')
+    terminar('La descarga se cortó', 'No quedó ningún respaldo. Volvé a tocar Exportar y dejala terminar.')
   }
   if (state.view === 'connect') renderRespaldoMensajes()
 }
@@ -2050,12 +2059,15 @@ async function entrar() {
 const puede = {
   escribir: () => !sesion.login || !!sesion.usuario?.escribir,
   linea: () => !sesion.login || !!sesion.usuario?.linea,
+  // La actividad del servidor: también con la PC apagada (ahí nadie maneja la línea).
+  registro: () => puede.linea() || !!sesion.usuario?.registro,
 }
 
 /** Esconde lo que el usuario no puede usar: el que entra solo a mirar no ve dónde escribir. */
 function aplicarPermisos() {
   document.documentElement.classList.toggle('solo-lectura', !puede.escribir())
   document.documentElement.classList.toggle('sin-linea', !puede.linea())
+  document.documentElement.classList.toggle('sin-registro', !puede.registro())
 }
 
 let renovando = false
@@ -4189,7 +4201,7 @@ const esProblema = (l) => l.nivel === 'aviso' || l.nivel === 'error'
 
 /** Actividad del servidor (solo administradores): por día, con hora, tipo, qué pasó y quién. */
 function renderLog() {
-  if (!puede.linea()) return
+  if (!puede.registro()) return
   const filtro = state.logFiltro || 'todo'
   const problemas = state.logs.filter(esProblema).length
   $('#logFiltros').innerHTML = [['todo', 'Todo', state.logs.length], ['problemas', 'Avisos y errores', problemas]]
@@ -4202,6 +4214,7 @@ function renderLog() {
   }
   const filas = ['<div class="log-fila log-cabeza"><span>Hora</span><span>Tipo</span><span>Qué pasó</span><span>Quién</span></div>']
   let dia = null
+  let explicado = null
   for (const l of logs) {
     const d = new Date(l.ts)
     const esteDia = diaDe(l.ts / 1000)
@@ -4210,10 +4223,13 @@ function renderLog() {
       filas.push(`<div class="log-dia">${esc(dia)}</div>`)
     }
     const [cls, nivel] = NIVEL_LOG[l.nivel] || NIVEL_LOG.info
+    // Qué significa y qué hacer: en los avisos y errores, una sola vez si se repite el mismo seguido.
+    const explicar = esProblema(l) && l.que && l.que !== explicado
+    explicado = l.que
     filas.push(`<div class="log-fila ${esc(l.nivel)}">
       <time class="tnum">${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}</time>
       <span class="log-nivel"><span class="dot ${cls}"></span>${nivel}</span>
-      <div class="log-texto">${esc(l.texto)}${l.detalle ? `<small>${esc(l.detalle)}</small>` : ''}</div>
+      <div class="log-texto">${esc(l.texto)}${l.origen || l.detalle ? `<small>${esc([l.origen, l.detalle].filter(Boolean).join(' · '))}</small>` : ''}${explicar ? `<small class="log-ayuda"><b>Qué pasó:</b> ${esc(l.que)}<br><b>Qué hacer:</b> ${esc(l.hacer)}</small>` : ''}</div>
       <span class="log-quien">${esc(l.quien || 'Servidor')}</span>
     </div>`)
   }
@@ -4755,7 +4771,7 @@ function syncTema() {
 async function sincronizar() {
   try {
     // La actividad del servidor es solo para administradores.
-    const [estado, chats, logs] = await Promise.all([api('/api/estado'), api('/api/chats'), puede.linea() ? api('/api/log') : []])
+    const [estado, chats, logs] = await Promise.all([api('/api/estado'), api('/api/chats'), puede.registro() ? api('/api/log') : []])
     state.config = estado.config
     state.logs = logs
     state.chats = new Map(chats.map((c) => [c.id, c]))

@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { manejaLinea, usuarioActual } from './auth.js'
 import { LOG_DIAS, LOG_DIR } from './config.js'
+import registros from '../../escritorio/registros.cjs'
 
 const clientes = new Map() // res → { usuario, pestana }
 const registro = []
@@ -46,14 +47,14 @@ export function suscribir(req, res) {
 }
 
 /**
- * `datos` puede ser una función (usuario, pestana) → datos, para lo que no todos pueden ver (el QR)
- * o es de una sola pestaña (el avance de su descarga). Si devuelve undefined, no se le manda nada.
+ * `datos` puede ser una función (usuario) → datos, para lo que no todos pueden ver (el QR, el avance
+ * de una descarga). Si devuelve undefined, a ese usuario no se le manda nada.
  */
 export function emitir(evento, datos) {
   const armar = (d) => `event: ${evento}\ndata: ${JSON.stringify(d)}\n\n`
   if (typeof datos === 'function') {
-    for (const [res, { usuario, pestana }] of clientes) {
-      const d = datos(usuario, pestana)
+    for (const [res, { usuario }] of clientes) {
+      const d = datos(usuario)
       if (d !== undefined) res.write(armar(d))
     }
     return
@@ -166,7 +167,8 @@ function rotar(hoy) {
 export function log(nivel, texto, detalle = '') {
   const quien = usuarioActual()?.nombre || null
   const ahora = new Date()
-  const item = { ts: ahora.getTime(), nivel, texto, detalle, quien }
+  // Con de dónde viene y, si es un error conocido, qué significa y qué hacer.
+  const item = registros.explicar({ ts: ahora.getTime(), nivel, texto, detalle, quien })
   registro.unshift(item)
   if (registro.length > MAX_EN_MEMORIA) registro.pop()
   const linea = `[${horaDe(ahora)}] ${texto}${detalle ? ` · ${detalle}` : ''}${quien ? ` (${quien})` : ''}`
@@ -190,15 +192,13 @@ export const ultimosLogs = () => registro
 
 // Al arrancar, la actividad reciente sale de los archivos: así no se pierde al reiniciar.
 try {
-  const hoy = new Date()
-  const ayer = new Date(hoy.getTime() - 86400e3)
-  for (const d of [ayer, hoy]) {
-    const f = archivoDelDia(d)
-    if (!fs.existsSync(f)) continue
-    for (const l of fs.readFileSync(f, 'utf8').split('\n')) {
+  // Los dos últimos días con actividad (no ayer y hoy: la PC pudo estar apagada varios días).
+  const dias = fs.readdirSync(LOG_DIR).filter((f) => /^\d{4}-\d{2}-\d{2}\.log$/.test(f)).sort().slice(-2)
+  for (const f of dias) {
+    for (const l of fs.readFileSync(path.join(LOG_DIR, f), 'utf8').split('\n')) {
       if (!l) continue
       try {
-        registro.unshift(JSON.parse(l))
+        registro.unshift(registros.explicar(JSON.parse(l)))
       } catch {}
     }
   }

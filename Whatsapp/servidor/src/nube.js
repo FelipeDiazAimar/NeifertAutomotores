@@ -206,19 +206,23 @@ export async function tomarServidor() {
       [NUMERO, datos()],
     )
   await guardar()
-  let fallando = false
+  let fallando = 0 // desde cuándo
   latido = setInterval(
     () =>
       guardar()
-        .then(() => (fallando = false))
+        .then(() => {
+          if (fallando) log('ok', 'Volvió la conexión con la base', `Estuvo cortada ${Math.max(1, Math.round((Date.now() - fallando) / 60e3))} min`)
+          fallando = 0
+        })
         .catch((err) => {
           if (!fallando) log('aviso', 'No se pudo renovar el candado de la línea', err.message)
-          fallando = true
+          fallando ||= Date.now()
         }),
     LATIDO_MS,
   )
   latido.unref()
-  return { ok: true }
+  // El último latido de la corrida anterior de este mismo servidor (si cerró bien, no hay).
+  return { ok: true, ultimoLatido: actual?.id === miId ? actual.ts || 0 : 0 }
 }
 
 /** Al apagar bien: suelta la línea para que el mismo servidor (u otro) arranque sin esperar. */

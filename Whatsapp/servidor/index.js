@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { finished } from 'node:stream/promises'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import express from 'express'
 import {
@@ -24,6 +25,7 @@ import {
   WEB_DIR,
 } from './src/config.js'
 import { agentes, emitir, log, marcarViendo, ocupanteDe, suscribir, ultimosLogs } from './src/eventos.js'
+import { ARRANQUE, CIERRE, copiarRegistroALaNube, diagnosticoArranque, guardarRegistro } from './src/registroNube.js'
 import { cerrarSesion, exigirCabecera, exigirEscritura, exigirLinea, exigirSesion, iniciarSesion, sesionActual, sinUsuario } from './src/auth.js'
 import { vigilarAlertas } from './src/alertas.js'
 import { vigilarRespaldoMensajes, vistaRespaldoMensajes } from './src/respaldoMensajes.js'
@@ -400,9 +402,9 @@ app.get('/api/exportar', accion('exportar_chats', async (req, res) => {
   const nombre = `Respaldo de WhatsApp Neifert ${hoyIso()}${desde ? ` (desde ${new Date(desde * 1000).toLocaleDateString('sv-SE')})` : ''}.enc`
   const usuario = req.usuario?.nombre || req.usuario?.usuario || null
   const registro = await registrarRespaldoLocal({ ...resumen, desde, usuario, conArchivos: true, cifrado: true })
-  // El avance va solo a la pestaña que lo pidió. El servidor manda al ritmo en que el navegador recibe,
+  // El avance va solo a quien lo pidió (en cualquier pestaña: puede irse a otra pantalla del CRM y volver). El servidor manda al ritmo en que el navegador recibe,
   // así que lo enviado es lo descargado.
-  const avisar = (estado, hechos = 0) => emitir('exportacion', (_usuario, pestana) => (pestana === req.query.pestana ? { estado, hechos, total: resumen.bytes } : undefined))
+  const avisar = (estado, hechos = 0) => emitir('exportacion', (u) => (u?.id === req.usuario?.id ? { estado, hechos, total: resumen.bytes } : undefined))
   let hechos = 0
   let ultimoAviso = Date.now()
   const avance = (bytes) => {
@@ -537,6 +539,8 @@ app.post('/api/audio-no-se-escucho', ruta((req) => wa.audioQueNoSeEscucho(req.bo
 app.use('/api', (req, res) => res.status(404).json({ error: 'Ruta inexistente' }))
 
 /* Arranque: primero el almacén (en modo supabase trae todo de la base), después el panel y WhatsApp. */
+// El registro como quedó de la corrida anterior, antes de anotar nada en esta.
+const registroAnterior = [...ultimosLogs()]
 let almacen
 try {
   almacen = await iniciarAlmacen()
@@ -546,6 +550,7 @@ try {
   process.exit(1)
 }
 
+let ultimoLatido = 0
 // Una línea, un servidor: si otro ya la tiene, este no arranca (así no se pisan ni se desvinculan).
 if (almacen.modo === 'supabase') {
   const toma = await tomarServidor().catch((err) => {
@@ -559,10 +564,29 @@ if (almacen.modo === 'supabase') {
     await cerrarAlmacen().catch(() => {})
     process.exit(3)
   }
+  ultimoLatido = toma.ultimoLatido
+  copiarRegistroALaNube()
+}
+
+// La versión publicada (version.json lo pone el paquete); en desarrollo no hay.
+const versionServidor = () => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'version.json'), 'utf8')).version
+  } catch {
+    return 'desarrollo'
+  }
 }
 
 const servidor = app.listen(PUERTO, HOST, () => {
-  log('ok', `Panel listo en http://localhost:${PUERTO}`, SOLO_ESTA_PC ? 'solo desde esta PC' : `abierto en ${HOST} con login del CRM`)
+  const encendidaDesde = Date.now() - os.uptime() * 1000
+  const antes = diagnosticoArranque({ items: registroAnterior, latido: ultimoLatido, encendidaDesde })
+  if (antes) log(antes.nivel, antes.texto, antes.detalle)
+  log('ok', `${ARRANQUE} en http://localhost:${PUERTO}`, [
+    SOLO_ESTA_PC ? 'solo desde esta PC' : `abierto en ${HOST} con login del CRM`,
+    `versión ${versionServidor()}`,
+    `PC ${os.hostname()}, prendida desde el ${new Date(encendidaDesde).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short', hour12: false })}`,
+    `memoria libre ${(os.freemem() / 1024 ** 3).toFixed(1)} de ${(os.totalmem() / 1024 ** 3).toFixed(1)} GB`,
+  ].join(' · '))
   log(
     'info',
     almacen.modo === 'supabase' ? 'Mensajes guardados en Supabase' : 'Mensajes guardados en archivos locales (modo prueba)',
@@ -658,10 +682,10 @@ servidor.on('error', (err) => {
 
 let cerrando = false
 /** `cerrarLectura`: además, cierra la vista sin conexión del CRM (nadie ve los chats sin el servidor). */
-async function cerrar({ cerrarLectura = false } = {}) {
+async function cerrar({ cerrarLectura = false, motivo = '' } = {}) {
   if (cerrando) return
   cerrando = true
-  log('info', 'Cerrando el servicio')
+  log('info', CIERRE, motivo)
   if (cerrarLectura && almacen?.modo === 'supabase') {
     await Promise.race([cerrarLecturaAlApagar(), new Promise((r) => setTimeout(r, 5000))])
       .then(() => log('info', 'Vista sin conexión del CRM cerrada', 'Nadie ve los chats hasta que el servidor vuelva'))
@@ -670,23 +694,32 @@ async function cerrar({ cerrarLectura = false } = {}) {
   await soltarServidor().catch(() => {})
   wa.detener()
   servidor.close()
+  if (almacen?.modo === 'supabase') await Promise.race([guardarRegistro(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {})
   // Lo que falta guardar en Supabase se escribe antes de salir (con un tope de 8 s).
   await Promise.race([cerrarAlmacen(), new Promise((r) => setTimeout(r, 8000))]).catch(() => {})
   process.exit(0)
 }
-process.on('SIGINT', () => cerrar())
-process.on('SIGTERM', () => cerrar())
+process.on('SIGINT', () => cerrar({ motivo: 'se cortó desde la consola' }))
+process.on('SIGTERM', () => cerrar({ motivo: 'lo pidió el sistema' }))
 // La app de escritorio (Whatsapp/escritorio) corre el servidor como proceso hijo; en
 // Windows no hay SIGTERM entre procesos, así que pide el cierre por este canal.
-process.on('message', (m) => m?.tipo === 'cerrar' && cerrar({ cerrarLectura: !!m.cerrarLectura }))
+process.on('message', (m) => m?.tipo === 'cerrar' && cerrar({ cerrarLectura: !!m.cerrarLectura, motivo: 'lo pidió la app (se cerró, se reinició o se actualizó)' }))
 // Si la app se cerró de golpe, el servidor no queda huérfano ocupando el puerto.
-process.on('disconnect', () => cerrar())
+process.on('disconnect', () => cerrar({ motivo: 'la app de escritorio se cerró de golpe' }))
 // Con el código y el lugar del código donde pasó: sin eso no se sabe qué lo causó.
 const dondeFue = (err) => {
   const m = String(err?.stack || '').match(/[\\/](src[\\/][\w.]+|index\.js):(\d+)/)
   return m ? `${m[1].replace(/\\/g, '/')}:${m[2]}` : null
 }
-process.on('unhandledRejection', (err) => {
+const detalleDe = (err) => {
   const lugar = dondeFue(err)
-  log('error', 'Error no controlado', [err?.message || String(err), err?.code, lugar && `en ${lugar}`].filter(Boolean).join(' · '))
+  return [err?.message || String(err), err?.code, lugar && `en ${lugar}`].filter(Boolean).join(' · ')
+}
+process.on('unhandledRejection', (err) => log('error', 'Error no controlado', detalleDe(err)))
+// Se cae igual que antes (la app lo levanta de nuevo), pero dejando anotado por qué.
+process.on('uncaughtException', async (err) => {
+  console.error(err)
+  log('error', 'El servidor se cayó por un error', detalleDe(err))
+  if (almacen?.modo === 'supabase') await Promise.race([guardarRegistro(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {})
+  process.exit(1)
 })

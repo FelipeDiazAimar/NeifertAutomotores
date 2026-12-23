@@ -425,7 +425,7 @@ a.arch-fila:hover { background: color-mix(in srgb, var(--ink) 11%, transparent);
 /* Con un chat abierto (la caja de escribir sin [hidden]) se muestra el aviso en su lugar. */
 .solo-lectura .composer:not([hidden]) + .aviso-lectura { display: block; }
 .solo-lectura [data-act="sincronizar-chats"], .solo-lectura [data-act="sincronizar-grupos"] { display: none; }
-.sin-linea .solo-linea { display: none; }
+.sin-linea .solo-linea, .sin-registro .solo-registro { display: none; }
 .sin-linea [data-pref]:not([data-pref-todos]) { pointer-events: none; opacity: 0.5; }
 
 /* Bandeja de salida: el mensaje todavía no salió. */
@@ -523,6 +523,7 @@ a.arch-fila:hover { background: color-mix(in srgb, var(--ink) 11%, transparent);
 .log-nivel { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2); }
 .log-texto { min-width: 0; overflow-wrap: anywhere; }
 .log-texto small { display: block; margin-top: 2px; color: var(--ink-3); font-size: 12px; }
+.log-texto .log-ayuda { margin-top: 5px; color: var(--ink-2); line-height: 1.45; }
 .log-quien { color: var(--ink-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-fila.error { background: color-mix(in srgb, var(--red-soft) 60%, transparent); }
 .log-fila.error .log-nivel { color: var(--red); font-weight: 600; }

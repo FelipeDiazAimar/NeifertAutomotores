@@ -316,6 +316,8 @@ body.show-notes .anno { display: flex; }
 .descarga p { margin: 0; color: var(--ink-2); font-size: 12.5px; }
 /* En el celular va arriba: abajo tapa el cuadro para escribir. */
 @media (max-width: 720px) { .descarga { bottom: auto; top: 70px; } }
+/* Dentro del CRM, en la computadora, el avance se ve en el botón "Historial" del encabezado. */
+@media (min-width: 768px) { .embebido .descarga { display: none; } }
 
 /* ---------- Extras ---------- */
 .row-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }

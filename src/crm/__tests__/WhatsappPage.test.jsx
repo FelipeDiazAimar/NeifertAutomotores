@@ -245,6 +245,13 @@ describe('WhatsappPage', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: /Respaldo cifrado/ }))
     expect(postMessage).toHaveBeenCalledWith({ tipo: 'nf-wa:exportar' }, 'http://localhost:3100')
 
+    // Mientras baja, el botón se pinta y dice el porcentaje; al terminar vuelve a como estaba.
+    await delPanel({ tipo: 'nf-wa:descarga', pct: 40, texto: '40% · 8 MB de 20 MB.' })
+    expect(screen.getByTestId('historial-avance')).toHaveStyle({ width: '40%' })
+    expect(screen.getByRole('button', { name: /Historial/ })).toHaveAttribute('title', '40% · 8 MB de 20 MB.')
+    await delPanel({ tipo: 'nf-wa:descarga', pct: null, texto: 'Listo' })
+    expect(screen.queryByTestId('historial-avance')).not.toBeInTheDocument()
+
     // Administrador: las dos.
     await delPanel({ ...estado, puedeRespaldar: true, puedeHistorial: true })
     await userEvent.click(screen.getByRole('button', { name: /Historial/ }))

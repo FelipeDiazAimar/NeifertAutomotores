@@ -126,7 +126,8 @@ archivos ya están en R2) en `respaldo/mensajes/AAAA-MM-DD.enc`, cifrado con la 
 
 ### Respaldo local (el que se baja a mano)
 
-Mientras baja, el panel muestra una barra con el porcentaje y avisa si terminó o se cortó.
+Mientras baja, el botón **Historial** del CRM se va pintando (al pasar el mouse dice el porcentaje; en el
+teléfono sale una barra) y al final avisa si terminó o se cortó.
 
 Es el de **Conexión → Exportar todos los chats**, que se guarda en la PC o en un disco. El primero es
 **completo** (todos los chats con sus archivos descargados); los siguientes traen **solo lo nuevo** desde el
@@ -193,6 +194,9 @@ El servidor avisa por email (Resend, `WA_ALERTA_EMAIL` + `RESEND_API_KEY`) o por
 Sin destino configurado, los avisos quedan solo en el registro (y el servidor lo advierte
 al arrancar).
 
+- **Registro con la PC apagada:** las últimas 300 entradas se copian a la base (`wa.estado`, clave `registro`) y se
+  ven en la misma pestaña Conexión. Arriba dice desde cuándo no hay señal, o si lo que falla es el túnel. Al volver, el
+  servidor anota cuánto estuvo caído y si Windows se reinició.
 - **Registro:** `data/logs/AAAA-MM-DD.log` (uno por día, 30 días, `WA_LOG_DIAS`) y la pestaña
   **Conexión → Actividad** del panel.
 - **Auditoría:** tabla `wa.auditoria` en Supabase y **Conexión → Auditoría** (solo admins):
