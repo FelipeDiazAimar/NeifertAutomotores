@@ -24,12 +24,13 @@ import {
   SOLO_ESTA_PC,
   WEB_DIR,
 } from './src/config.js'
+import { abrirDescarga, esperarTurno, estadoRespaldo, pausarDescargas, seEstaBajando, seguirDescargas } from './src/descargas.js'
 import { agentes, emitir, log, marcarViendo, ocupanteDe, suscribir, ultimosLogs } from './src/eventos.js'
 import { ARRANQUE, CIERRE, copiarRegistroALaNube, diagnosticoArranque, guardarRegistro } from './src/registroNube.js'
 import { cerrarSesion, exigirCabecera, exigirEscritura, exigirLinea, exigirSesion, iniciarSesion, sesionActual, sinUsuario } from './src/auth.js'
 import { vigilarAlertas } from './src/alertas.js'
 import { vigilarRespaldoMensajes, vistaRespaldoMensajes } from './src/respaldoMensajes.js'
-import { completarRespaldoLocal, desdeRespaldoLocal, registrarRespaldoLocal, vigilarRespaldoLocal, vistaRespaldoLocal } from './src/respaldoLocal.js'
+import { anotarParte, desdeRespaldoLocal, empezarRespaldo, partirRespaldo, registrarRespaldoLocal, respaldosPendientes, vigilarRespaldoLocal, vistaRespaldoLocal } from './src/respaldoLocal.js'
 import { crearCifrador, descifrarArchivo, esRespaldoCifrado } from './src/cifradoFlujo.js'
 import { auditar, ultimasAcciones } from './src/auditoria.js'
 import { buscarMensaje, buscarMensajes, cerrarAlmacen, claveMedia, config, iniciarAlmacen, listarChats, listarMensajes, organizarCarpetas, paginaDeMensajes, setConfig, usoAlmacenamiento, vistaMensaje } from './src/almacen.js'
@@ -85,7 +86,7 @@ app.use((req, res, next) => {
 // según la PC). Con la versión en el enlace, cuando el código cambia se baja el nuevo.
 const versionPanel = (() => {
   const h = crypto.createHash('sha1')
-  for (const f of ['app.js', 'app.css', 'base.css', 'whatsapp.css']) {
+  for (const f of ['app.js', 'globos.js', 'app.css', 'base.css', 'whatsapp.css']) {
     try {
       h.update(fs.readFileSync(path.join(WEB_DIR, f)))
     } catch {
@@ -96,9 +97,15 @@ const versionPanel = (() => {
 })()
 const htmlPanel = fs
   .readFileSync(path.join(WEB_DIR, 'index.html'), 'utf8')
-  .replace(/(src|href)="((?:app|base|whatsapp)\.(?:js|css))"/g, `$1="$2?v=${versionPanel}"`)
+  .replace(/(src|href)="((?:app|globos|base|whatsapp)\.(?:js|css))"/g, `$1="$2?v=${versionPanel}"`)
 app.get(['/', '/index.html'], (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(htmlPanel))
 app.use(express.static(WEB_DIR, { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }))
+// Se cerró la sesión del CRM con el respaldo bajando: queda en pausa. Llega sin sesión ni cabecera
+// (el CRM ya salió), así que la llave es el id, que solo conoce el navegador que lo está bajando.
+app.post('/api/exportar/pausar', (req, res) => {
+  if (pausarDescargas(String(req.query.id || ''))) log('aviso', 'Respaldo en pausa', 'Se cerró la sesión del CRM mientras bajaba. Se sigue desde el botón "Pausado".')
+  res.status(204).end()
+})
 app.use('/api', exigirCabecera)
 
 /** Envuelve un handler: devuelve JSON con lo que retorna, o { error } con el mensaje. */
@@ -221,7 +228,12 @@ app.use('/api/chats/:id', (req, res, next) => {
 })
 
 /* Estado y conexión */
-app.get('/api/eventos', (req, res) => suscribir(req, res))
+app.get('/api/eventos', async (req, res) => {
+  suscribir(req, res)
+  // Si tiene un respaldo sin terminar (entró de nuevo, prendió la PC), lo ve enseguida.
+  // Van los de todas sus PCs: cada panel mira el suyo.
+  for (const respaldo of await respaldosPendientes(duenoRespaldo(req)).catch(() => [])) if (!res.destroyed) res.write(`event: exportacion\ndata: ${JSON.stringify(estadoRespaldo(respaldo))}\n\n`)
+})
 // Lo que el panel necesita saber de la configuración del servidor (límite de archivos y
 // la definición de privacidad: si se conservan los eliminados y las ediciones).
 const configPublica = () => ({ ...config(), mediaMaxMb: MEDIA_MAX_MB, subidaMaxMb: SUBIDA_MAX_MB, conservarEliminados: CONSERVAR_ELIMINADOS, conservarEdiciones: CONSERVAR_EDICIONES, ventanaDias: VENTANA_DIAS, crm: crm.CRM_CONFIGURADO, respaldoCifrado: Boolean(BACKUP_CLAVE) })
@@ -274,7 +286,7 @@ app.get('/api/chats/:id/mensajes/:msgId', ruta((req) => {
  * de a un archivo por vez mientras se arma, así que la descarga empieza enseguida.
  */
 const leerMedia = (jid, m) => leerGuardado(claveMedia(jid, m.media.archivo))
-async function exportarZip(req, res, chats, nombre, { cifrarCon = null, mensajesDe = listarMensajes, avance } = {}) {
+async function exportarZip(req, res, chats, nombre, { cifrarCon = null, mensajesDe = listarMensajes, avance, descarga } = {}) {
   res.attachment(nombre).type(cifrarCon ? 'application/octet-stream' : 'application/zip')
   res.setHeader('Cache-Control', 'no-store')
   // Con clave, el .zip sale cifrado de a trozos (src/cifradoFlujo.js): nunca pasa sin cifrar por la red ni por el disco.
@@ -283,7 +295,8 @@ async function exportarZip(req, res, chats, nombre, { cifrarCon = null, mensajes
     cifrador.pipe(res)
     res.on('close', () => cifrador.destroy()) // si se cancela la descarga, se frena todo
   }
-  const zip = zipEnVivo(cifrador || res)
+  const turno = descarga && (() => esperarTurno(descarga, { latido: () => cifrador?.latido(), cortada: () => res.destroyed }))
+  const zip = zipEnVivo(cifrador || res, { turno })
   try {
     const r = await exportarConArchivos(zip, chats, { mensajesDe, leerMedia, avance })
     await zip.terminar()
@@ -393,36 +406,66 @@ const resumenDeExportacion = (chats, mensajesDe) => {
 // el último que terminó de bajarse, repitiendo 2 días. Siempre va cifrado con WA_BACKUP_CLAVE, igual que el de la nube. Sin la clave no se hace: nunca sale uno sin cifrar.
 // Se abre con "Cargar respaldo" en el panel o con `npm run descifrar-respaldo`.
 // Lo puede bajar cualquiera que entra a la bandeja (ya ve esos chats); cargar uno sigue siendo de administradores.
-app.get('/api/exportar', accion('exportar_chats', async (req, res) => {
+// Sale en partes: el panel pide empezar (o seguir) y después baja cada parte que falta. Cada PC
+// (`pc`, el navegador) baja y sigue el suyo, también con el mismo usuario: así la copia queda entera en cada una.
+const duenoRespaldo = (req) => req.usuario?.id || 'local'
+const avisarRespaldo = (dueno, datos) => emitir('exportacion', (u) => ((u?.id || 'local') === dueno ? datos : undefined))
+app.post('/api/exportar/iniciar', ruta(async (req) => {
   if (!BACKUP_CLAVE) throw Object.assign(new Error('Falta WA_BACKUP_CLAVE en la configuración del servidor: el respaldo local va siempre cifrado.'), { status: 400 })
-  const desde = await desdeRespaldoLocal()
-  const mensajesDe = desde ? (id) => listarMensajes(id).filter((m) => m.ts >= desde) : listarMensajes
-  const chats = desde ? listarChats().filter((c) => mensajesDe(c.id).length) : listarChats()
-  const resumen = resumenDeExportacion(chats, mensajesDe)
-  const nombre = `Respaldo de WhatsApp Neifert ${hoyIso()}${desde ? ` (desde ${new Date(desde * 1000).toLocaleDateString('sv-SE')})` : ''}.enc`
-  const usuario = req.usuario?.nombre || req.usuario?.usuario || null
-  const registro = await registrarRespaldoLocal({ ...resumen, desde, usuario, conArchivos: true, cifrado: true })
-  // El avance va solo a quien lo pidió (en cualquier pestaña: puede irse a otra pantalla del CRM y volver). El servidor manda al ritmo en que el navegador recibe,
-  // así que lo enviado es lo descargado.
-  const avisar = (estado, hechos = 0) => emitir('exportacion', (u) => (u?.id === req.usuario?.id ? { estado, hechos, total: resumen.bytes } : undefined))
-  let hechos = 0
+  const pc = String(req.body?.pc || '')
+  if (!/^[a-z0-9]{16,64}$/i.test(pc)) throw new Error('Navegador inválido')
+  const dueno = duenoRespaldo(req)
+  let r = (await respaldosPendientes(dueno)).find((x) => x.pc === pc)
+  if (r && seEstaBajando(r.id)) return { id: r.id, partes: r.partes.length, faltan: [], bajando: !seguirDescargas(r.id) }
+  if (!r) {
+    const desde = await desdeRespaldoLocal(pc)
+    const mensajesDe = desde ? (id) => listarMensajes(id).filter((m) => m.ts >= desde) : listarMensajes
+    const chats = desde ? listarChats().filter((c) => mensajesDe(c.id).length) : listarChats()
+    const resumen = resumenDeExportacion(chats, mensajesDe)
+    const registro = await registrarRespaldoLocal({ ...resumen, desde, pc, usuario: req.usuario?.nombre || null, conArchivos: true, cifrado: true })
+    r = await empezarRespaldo({ usuarioId: dueno, ts: registro?.ts || new Date().toISOString(), pc, desde, total: resumen.bytes, partes: partirRespaldo(chats.flatMap((c) => mensajesDe(c.id)), desde) })
+  }
+  return { id: r.id, partes: r.partes.length, faltan: r.partes.map((_, n) => n).filter((n) => !r.hechas.includes(n)) }
+}))
+app.get('/api/exportar', accion('exportar_chats', async (req, res) => {
+  const dueno = duenoRespaldo(req)
+  const respaldo = (await respaldosPendientes(dueno)).find((x) => x.id === req.query.id)
+  const n = Number(req.query.parte)
+  const parte = respaldo && !respaldo.hechas.includes(n) && respaldo.partes[n]
+  if (!parte) throw Object.assign(new Error('Esa parte del respaldo ya se bajó o no existe.'), { status: 404 })
+  const mensajesDe = (id) => listarMensajes(id).filter((m) => (m.ts || 0) >= parte.desde && (m.ts || 0) < parte.hasta)
+  // Los chats sin ningún mensaje van en la primera parte del respaldo completo.
+  const vacios = n === 0 && !respaldo.desde
+  const chats = listarChats().filter((c) => mensajesDe(c.id).length || (vacios && !listarMensajes(c.id).length))
+  const dos = (x) => String(x).padStart(2, '0')
+  const dia = (fecha) => new Date(fecha).toLocaleDateString('sv-SE')
+  const nombre = `Respaldo de WhatsApp Neifert ${dia(respaldo.ts)}${respaldo.desde ? ` (desde ${dia(respaldo.desde * 1000)})` : ''}${respaldo.partes.length > 1 ? ` - parte ${dos(n + 1)} de ${dos(respaldo.partes.length)}` : ''}.enc`
+  // El servidor manda al ritmo en que el navegador recibe: lo enviado es lo descargado.
+  const avisar = () => avisarRespaldo(dueno, estadoRespaldo(respaldo))
+  const descarga = abrirDescarga({
+    respaldo,
+    parte: n,
+    avisar,
+    cortar: () => res.destroy(),
+    salida: () => (res.writableNeedDrain ? res.socket?.bytesWritten ?? null : null),
+  })
   let ultimoAviso = Date.now()
   const avance = (bytes) => {
-    hechos += bytes
+    descarga.hechos += bytes
     if (Date.now() - ultimoAviso < 1000) return
     ultimoAviso = Date.now()
-    avisar('bajando', hechos)
+    avisar()
   }
-  avisar('bajando')
+  avisar()
   try {
-    const r = await exportarZip(req, res, chats, nombre, { cifrarCon: BACKUP_CLAVE, mensajesDe, avance })
-    if (registro) await completarRespaldoLocal(registro.ts, r)
-    avisar('lista', hechos)
-  } catch (err) {
-    avisar('cortada', hechos)
-    throw err
+    const r = await exportarZip(req, res, chats, nombre, { cifrarCon: BACKUP_CLAVE, mensajesDe, avance, descarga })
+    await anotarParte(respaldo, n, r)
+  } finally {
+    descarga.cerrar()
+    if (respaldo.hechas.length === respaldo.partes.length) avisarRespaldo(dueno, { estado: 'lista', partes: respaldo.partes.length, pc: respaldo.pc })
+    else avisar()
   }
-}, () => ({})))
+}, (req) => ({ parte: Number(req.query.parte) + 1 })))
 // Estado de los respaldos. El de la nube (src/respaldoMensajes.js) se hace solo: no se puede pedir a mano.
 app.get('/api/respaldo/mensajes', exigirLinea, ruta(async () => ({ ...vistaRespaldoMensajes(), local: await vistaRespaldoLocal() })))
 // Archivar, fijar, silenciar y marcar como no leído. Viaja al celular vía chatModify.

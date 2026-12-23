@@ -7,6 +7,7 @@ import { supabase } from '@/services/supabaseClient'
 import { useCrmPerfil } from '@/crm/hooks/useCrmPerfil'
 import { useUiStore } from '@/store/useUiStore'
 import { APP_INSTALADA, instalarApp, useSoloWhatsapp } from '@/crm/lib/appInstalada'
+import { guardarDescargaRespaldo } from '@/crm/lib/descargaRespaldo'
 import { avisosActivos, cambiarAvisos } from '@/crm/lib/avisosWhatsapp'
 
 // Dirección del servidor de WhatsApp.
@@ -95,6 +96,7 @@ function VerificandoLinea() {
  * adentro del panel (otra página) el navegador no deja abrir el selector de archivos.
  */
 function ControlHistorial({ enviar, puedeCargar, descarga }) {
+  const pausada = !!descarga?.pausada // se cerró la sesión del CRM o se apagó la PC: al tocarlo, sigue
   const [abierto, setAbierto] = useState(false)
   const archivoRef = useRef(null)
 
@@ -120,10 +122,13 @@ function ControlHistorial({ enviar, puedeCargar, descarga }) {
     <div className="relative">
       <button
         type="button"
-        onClick={() => setAbierto((v) => !v)}
+        onClick={() => (pausada ? enviar({ tipo: 'nf-wa:seguir-descarga' }) : setAbierto((v) => !v))}
         aria-expanded={abierto}
-        aria-haspopup="menu"
-        className="group glass relative flex h-9 items-center gap-2 overflow-hidden rounded-full px-3.5 text-sm font-semibold text-ink transition-colors hover:text-[#1a9e52] dark:hover:text-whatsapp"
+        aria-haspopup={pausada ? undefined : 'menu'}
+        className={cn(
+          'group glass relative flex h-9 items-center gap-2 overflow-hidden rounded-full px-3.5 text-sm font-semibold transition-colors',
+          pausada ? 'text-neifert dark:text-neifert-light' : 'text-ink hover:text-[#1a9e52] dark:hover:text-whatsapp',
+        )}
         title={descarga ? descarga.texto : 'Descargar o cargar el historial de chats'}
       >
         {/* Mientras baja el respaldo, el botón se va pintando; al pasar el mouse dice el porcentaje. */}
@@ -131,13 +136,13 @@ function ControlHistorial({ enviar, puedeCargar, descarga }) {
           <span
             data-testid="historial-avance"
             aria-hidden="true"
-            className="absolute inset-y-0 left-0 bg-whatsapp/35 transition-[width] duration-700"
+            className={cn('absolute inset-y-0 left-0 transition-[width] duration-700', pausada ? 'bg-neifert/25' : 'bg-whatsapp/35')}
             style={{ width: `${descarga.pct}%` }}
           />
         )}
         <Archive size={16} className="relative" />
         <span className="relative grid">
-          <span className={cn('col-start-1 row-start-1', descarga && 'group-hover:invisible')}>Historial</span>
+          <span className={cn('col-start-1 row-start-1', descarga && 'group-hover:invisible')}>{pausada ? 'Pausado' : descarga ? 'Respaldando' : 'Historial'}</span>
           {descarga && <span className="invisible col-start-1 row-start-1 text-center tabular-nums group-hover:visible">{descarga.pct}%</span>}
         </span>
       </button>
@@ -151,7 +156,8 @@ function ControlHistorial({ enviar, puedeCargar, descarga }) {
             <Download size={18} className="mt-0.5 shrink-0 text-ink-2" />
             <span>
               <span className="block text-sm font-semibold text-ink">Respaldo cifrado</span>
-              <span className="block text-[12.5px] leading-snug text-ink-2">Los chats con sus fotos, audios, videos y documentos. La primera vez baja todo; después, solo lo nuevo: guardá todos los archivos.</span>
+              <span className="block text-[12.5px] leading-snug text-ink-2">Los chats con sus fotos, audios, videos y documentos. La primera vez en cada PC baja todo, en varios archivos; después, solo lo nuevo. Guardalos todos.</span>
+              <span className="mt-1 block text-[11.5px] leading-snug text-ink-3">Si apagás esta PC queda en pausa y lo seguís después, acá mismo. La PC servidor tiene que quedar encendida.</span>
             </span>
           </button>
           {/* Cargar un respaldo cambia los chats: solo administradores. */}
@@ -516,7 +522,9 @@ export default function WhatsappPage() {
         setEstado(e.data)
       } else if (tipo === 'nf-wa:descarga') {
         // Sin porcentaje: terminó, se cortó o no hay noticias (el panel lo dice).
-        setDescarga(Number.isFinite(e.data.pct) ? { pct: e.data.pct, texto: String(e.data.texto || '') } : null)
+        setDescarga(Number.isFinite(e.data.pct) ? { pct: e.data.pct, texto: String(e.data.texto || ''), pausada: !!e.data.pausada } : null)
+      } else if (tipo === 'nf-wa:descarga-propia') {
+        guardarDescargaRespaldo(String(e.data.id || ''))
       } else if (tipo === 'nf-wa:abrir' && typeof e.data.ruta === 'string' && /^\/crm\//.test(e.data.ruta)) {
         // "Ver ficha" en el panel: abre la pantalla del CRM (solo rutas del CRM).
         navigate(e.data.ruta)

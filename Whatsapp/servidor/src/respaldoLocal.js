@@ -9,9 +9,14 @@
  * pasan más de WA_RESPALDO_LOCAL_AVISO_DIAS (7) sin ninguno, se crea una alerta del CRM para
  * admin, dueño y a quienes se hayan marcado en el panel, una vez por semana.
  *
+ * Sale en partes (varios .enc, cada uno sirve solo). Cada PC (navegador) lleva el suyo, así las
+ * copias quedan enteras en cada una. Lo que falta queda en `enCurso`: si se apaga la PC que lo bajaba, o el
+ * servidor, después se sigue ahí con las partes que faltan.
+ *
  * Los respaldos locales pueden solaparse entre sí (cada uno repite un poco del anterior, a
  * propósito): "Importar respaldo" (importar.js) los junta sin duplicar ni perder mensajes.
  */
+import crypto from 'node:crypto'
 import { MAX_HISTORIAL, almacenDeEstado } from './historialRespaldos.js'
 import { destinatariosAviso, avisarUsuarios } from './respaldoMensajes.js'
 import * as crm from './crm.js'
@@ -32,9 +37,17 @@ const almacenPorDefecto = almacenDeEstado(CLAVE)
 
 const leerTodo = async (almacen) => ({ ...VACIO, ...(await almacen.leer()) })
 
+// Todo se guarda en un solo valor (leer, cambiar, guardar): de a uno, para que no se pisen.
+let fila = Promise.resolve()
+const enFila = (fn) => {
+  const turno = fila.then(fn)
+  fila = turno.catch(() => {})
+  return turno
+}
+
 /** Estado para el panel. */
 export async function vistaRespaldoLocal({ almacen = almacenPorDefecto, ahora = new Date() } = {}) {
-  const e = await leerTodo(almacen)
+  const { enCurso: _, ...e } = await leerTodo(almacen)
   const referencia = e.ultimo || e.vigilarDesde
   const dias = referencia ? (ahora - new Date(referencia)) / DIA_MS : null
   return { ...e, avisoDias: AVISO_DIAS(), atrasado: dias !== null && dias > AVISO_DIAS(), diasSinRespaldo: dias === null ? null : Math.floor(dias) }
@@ -47,7 +60,6 @@ export async function vistaRespaldoLocal({ almacen = almacenPorDefecto, ahora = 
  */
 export async function registrarRespaldoLocal(datos, { almacen = almacenPorDefecto, ahora = new Date(), rest = crm.rest, configurado = crm.CRM_CONFIGURADO } = {}) {
   try {
-    const e = await leerTodo(almacen)
     const registro = {
       ts: ahora.toISOString(),
       usuario: String(datos.usuario || '').slice(0, 80) || null,
@@ -58,9 +70,13 @@ export async function registrarRespaldoLocal(datos, { almacen = almacenPorDefect
       cifrado: !!datos.cifrado,
       hasta: datos.hasta || null,
       desde: datos.desde || null,
+      pc: datos.pc || null,
       completo: false,
     }
-    await almacen.guardar({ ...e, ultimo: registro.ts, ultimoAviso: null, historial: [registro, ...e.historial].slice(0, MAX_HISTORIAL) })
+    await enFila(async () => {
+      const e = await leerTodo(almacen)
+      await almacen.guardar({ ...e, ultimo: registro.ts, ultimoAviso: null, historial: [registro, ...e.historial].slice(0, MAX_HISTORIAL) })
+    })
     log('ok', 'Respaldo local registrado', `${registro.chats} chats · ${registro.mensajes} mensajes${registro.usuario ? ` · ${registro.usuario}` : ''}`)
     if (configurado) await cerrarAlertas(ahora, rest)
     return registro
@@ -71,14 +87,14 @@ export async function registrarRespaldoLocal(datos, { almacen = almacenPorDefect
 }
 
 /**
- * Desde qué fecha (en segundos) tiene que salir el próximo respaldo: 2 días antes de donde llegó el último
- * que terminó de bajarse. 0 = todo (todavía no terminó ninguno, o no se pudo leer el historial). Los
+ * Desde qué fecha (en segundos) tiene que salir el próximo respaldo de esa PC: 2 días antes de donde llegó el
+ * último que terminó de bajarse ahí (los de otras PCs no cuentan: esa no tiene los archivos). 0 = todo (todavía no terminó ninguno, o no se pudo leer el historial). Los
  * anotados sin `completo` son de antes, cuando solo se anotaban al terminar.
  */
-export async function desdeRespaldoLocal({ almacen = almacenPorDefecto } = {}) {
+export async function desdeRespaldoLocal(pc, { almacen = almacenPorDefecto } = {}) {
   try {
     const e = await leerTodo(almacen)
-    const anterior = e.historial.find((h) => h.completo !== false && h.hasta)
+    const anterior = e.historial.find((h) => h.completo !== false && h.hasta && h.pc === pc)
     return anterior ? Math.max(0, anterior.hasta - SOLAPE_SEG) : 0
   } catch (err) {
     log('aviso', 'No se pudo leer el respaldo anterior: sale completo', err.message)
@@ -89,10 +105,92 @@ export async function desdeRespaldoLocal({ almacen = almacenPorDefecto } = {}) {
 /** La descarga anotada en `ts` terminó entera: recién ahí sirve de base para la siguiente. Nunca tira. */
 export async function completarRespaldoLocal(ts, { archivos = 0 } = {}, { almacen = almacenPorDefecto } = {}) {
   try {
-    const e = await leerTodo(almacen)
-    await almacen.guardar({ ...e, historial: e.historial.map((h) => (h.ts === ts ? { ...h, archivos, completo: true } : h)) })
+    await enFila(async () => {
+      const e = await leerTodo(almacen)
+      await almacen.guardar({ ...e, historial: e.historial.map((h) => (h.ts === ts ? { ...h, archivos, completo: true } : h)) })
+    })
   } catch (err) {
     log('aviso', 'No se pudo anotar que la descarga del respaldo terminó', err.message)
+  }
+}
+
+/* ---------------- En partes ---------------- */
+
+export const PARTE_BYTES = 500e6
+const MINUTO = 60
+
+/**
+ * Corta los mensajes por fecha en partes de hasta `tope` bytes de archivos: [{ desde, hasta, bytes }], en
+ * segundos, `hasta` sin incluir. Nunca corta un minuto al medio: al cargar, dos mensajes iguales del mismo
+ * minuto en archivos distintos se toman por el mismo.
+ */
+export function partirRespaldo(mensajes, desde = 0, tope = PARTE_BYTES) {
+  const porMinuto = new Map()
+  for (const m of mensajes) {
+    const minuto = Math.floor((m.ts || 0) / MINUTO) * MINUTO
+    porMinuto.set(minuto, (porMinuto.get(minuto) || 0) + (m.media?.estado === 'ok' ? m.media.tamano || 0 : 0))
+  }
+  const partes = [{ desde, hasta: desde, bytes: 0 }]
+  for (const [minuto, bytes] of [...porMinuto].sort((a, b) => a[0] - b[0])) {
+    let p = partes.at(-1)
+    if (p.bytes && bytes && p.bytes + bytes > tope) {
+      p.hasta = minuto
+      partes.push((p = { desde: minuto, hasta: minuto, bytes: 0 }))
+    }
+    p.bytes += bytes
+    p.hasta = minuto + MINUTO
+  }
+  return partes
+}
+
+// Los respaldos a medio bajar, uno por persona y PC (`usuario|pc`). En memoria (el avance los mira todo el tiempo) y en la base.
+const memoria = new WeakMap()
+function enCurso(almacen) {
+  if (!memoria.has(almacen)) {
+    const lectura = leerTodo(almacen).then((e) => e.enCurso || {})
+    lectura.catch(() => memoria.delete(almacen))
+    memoria.set(almacen, lectura)
+  }
+  return memoria.get(almacen)
+}
+const guardarEnCurso = async (almacen) => {
+  const pendientes = await enCurso(almacen)
+  return enFila(async () => almacen.guardar({ ...(await leerTodo(almacen)), enCurso: pendientes }))
+}
+
+/** Los respaldos que esa persona tiene sin terminar, uno por PC. */
+export async function respaldosPendientes(usuarioId, { almacen = almacenPorDefecto } = {}) {
+  return Object.values(await enCurso(almacen)).filter((r) => r.usuarioId === usuarioId)
+}
+
+// Los que nadie siguió (una PC que ya no se usa) se olvidan.
+const VENCE_MS = 60 * DIA_MS
+
+/** Empieza uno nuevo. `pc`: el navegador que lo baja, el único que lo puede seguir. */
+export async function empezarRespaldo(datos, { almacen = almacenPorDefecto, ahora = Date.now() } = {}) {
+  const { usuarioId, ts, pc, desde, total, partes } = datos
+  const respaldo = { id: crypto.randomBytes(16).toString('hex'), usuarioId, ts, pc, desde, total, partes, hechas: [], archivos: 0 }
+  const pendientes = await enCurso(almacen)
+  for (const [clave, r] of Object.entries(pendientes)) if (ahora - new Date(r.ts) > VENCE_MS) delete pendientes[clave]
+  pendientes[`${usuarioId}|${pc}`] = respaldo
+  await guardarEnCurso(almacen)
+  return respaldo
+}
+
+/** La parte `n` terminó de bajarse. Con la última, el respaldo queda completo. Nunca tira. */
+export async function anotarParte(respaldo, n, { archivos = 0 } = {}, { almacen = almacenPorDefecto } = {}) {
+  try {
+    if (respaldo.hechas.includes(n)) return
+    const pendientes = await enCurso(almacen)
+    respaldo.hechas.push(n)
+    respaldo.archivos += archivos
+    if (respaldo.hechas.length === respaldo.partes.length) {
+      delete pendientes[`${respaldo.usuarioId}|${respaldo.pc}`]
+      await completarRespaldoLocal(respaldo.ts, { archivos: respaldo.archivos }, { almacen })
+    }
+    await guardarEnCurso(almacen)
+  } catch (err) {
+    log('aviso', 'No se pudo anotar una parte del respaldo', err.message)
   }
 }
 
@@ -112,10 +210,11 @@ async function cerrarAlertas(ahora, rest) {
  * golpe el día que se instala.
  */
 export async function revisarRespaldoLocal({ almacen = almacenPorDefecto, ahora = new Date(), rest = crm.rest, configurado = crm.CRM_CONFIGURADO } = {}) {
+  const anotar = (datos) => enFila(async () => almacen.guardar({ ...(await leerTodo(almacen)), ...datos }))
   let e = await leerTodo(almacen)
   if (!e.vigilarDesde) {
     e = { ...e, vigilarDesde: ahora.toISOString() }
-    await almacen.guardar(e)
+    await anotar({ vigilarDesde: e.vigilarDesde })
   }
   const hace = (iso) => (iso ? ahora - new Date(iso) : Infinity)
   const sinRespaldo = hace(e.ultimo || e.vigilarDesde)
@@ -129,7 +228,7 @@ export async function revisarRespaldoLocal({ almacen = almacenPorDefecto, ahora 
     : `Todavía no se registró ningún respaldo local de los chats. ${COMO}`
   const usuarios = destinatariosAviso(await rest('usuarios?select=id,rol&activo=eq.true'))
   const avisado = await avisarUsuarios(usuarios, { titulo: `Hace más de ${AVISO_DIAS()} días que no se hace el respaldo local de WhatsApp`, descripcion }, ahora, rest)
-  await almacen.guardar({ ...e, ultimoAviso: ahora.toISOString() })
+  await anotar({ ultimoAviso: ahora.toISOString() })
   return { avisado }
 }
 

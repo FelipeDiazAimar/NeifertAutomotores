@@ -59,7 +59,7 @@ export function crearCifrador(clave) {
     return Buffer.concat([MAGIA_FLUJO, sal, prefijo])
   }
 
-  return new Transform({
+  const cifrador = new Transform({
     transform(datos, _enc, cb) {
       try {
         pendiente = pendiente.length ? Buffer.concat([pendiente, datos]) : datos
@@ -82,6 +82,9 @@ export function crearCifrador(clave) {
       }
     },
   })
+  // Un trozo vacío: no cambia lo que se descifra. Mantiene viva una descarga en pausa.
+  cifrador.latido = () => cifrador.push(Buffer.concat([encabezado(), trozo(Buffer.alloc(0), false)]))
+  return cifrador
 }
 
 const ERROR_CLAVE = 'La clave no es la correcta (o el respaldo está dañado)'

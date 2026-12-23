@@ -207,3 +207,7 @@
     display: none;
   }
 }
+
+/* Texto de ayuda al pasar el mouse (Whatsapp/web/globos.js) */
+.nf-globo { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(280px, calc(100vw - 16px)); padding: 7px 11px; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-surface-solid); color: var(--c-text); font-size: 12px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; box-shadow: 0 18px 40px -18px var(--c-shadow); pointer-events: none; opacity: 0; z-index: 100; }
+.nf-globo[data-visible] { opacity: 1; transition: opacity 0.12s; }

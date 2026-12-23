@@ -255,10 +255,14 @@ export function crearZip(archivos) {
   return Buffer.concat([...partes, ...zip.fin()])
 }
 
-/** Escribe el .zip en `destino` (la respuesta HTTP) a medida que se agregan los archivos. */
-export function zipEnVivo(destino) {
+/**
+ * Escribe el .zip en `destino` (la respuesta HTTP) a medida que se agregan los archivos.
+ * `turno()` se espera antes de cada archivo: así se pausa una descarga.
+ */
+export function zipEnVivo(destino, { turno } = {}) {
   const zip = new ArmadoZip()
   const escribir = async (partes) => {
+    await turno?.()
     for (const p of partes) {
       if (destino.destroyed) throw new Error('Se canceló la descarga')
       if (destino.write(p)) continue

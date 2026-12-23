@@ -1,10 +1,10 @@
 import './entorno.js'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { completarRespaldoLocal, desdeRespaldoLocal, registrarRespaldoLocal, revisarRespaldoLocal, vistaRespaldoLocal } from '../src/respaldoLocal.js'
+import { anotarParte, completarRespaldoLocal, desdeRespaldoLocal, empezarRespaldo, partirRespaldo, registrarRespaldoLocal, respaldosPendientes, revisarRespaldoLocal, vistaRespaldoLocal } from '../src/respaldoLocal.js'
 
 // La base se simula con un objeto en memoria.
 let guardado
-const almacen = { leer: async () => guardado, guardar: async (v) => { guardado = structuredClone(v) } }
+let almacen
 const USUARIOS = [
   { id: 'u-admin', rol: 'admin' },
   { id: 'u-dueno', rol: 'dueno' },
@@ -25,6 +25,7 @@ const revisar = (ahora, extra = {}) => revisarRespaldoLocal({ almacen, ahora, re
 beforeEach(() => {
   guardado = null
   alertas = []
+  almacen = { leer: async () => guardado, guardar: async (v) => { guardado = structuredClone(v) } }
 })
 
 describe('respaldo local (el que se baja a mano)', () => {
@@ -38,13 +39,14 @@ describe('respaldo local (el que se baja a mano)', () => {
   })
 
   it('es completo hasta que uno termina; después sale desde 2 días antes del último terminado', async () => {
-    expect(await desdeRespaldoLocal({ almacen })).toBe(0)
-    const primero = await registrarRespaldoLocal({ chats: 1, mensajes: 1, hasta: 1800000000 }, { almacen, rest, ahora: dia(0) })
-    expect(await desdeRespaldoLocal({ almacen })).toBe(0) // todavía bajando, o se cortó
+    expect(await desdeRespaldoLocal('pc1', { almacen })).toBe(0)
+    const primero = await registrarRespaldoLocal({ pc: 'pc1', chats: 1, mensajes: 1, hasta: 1800000000 }, { almacen, rest, ahora: dia(0) })
+    expect(await desdeRespaldoLocal('pc1', { almacen })).toBe(0) // todavía bajando, o se cortó
     await completarRespaldoLocal(primero.ts, { archivos: 7 }, { almacen })
     expect(guardado.historial[0]).toMatchObject({ completo: true, archivos: 7 })
-    await registrarRespaldoLocal({ chats: 1, mensajes: 1, hasta: 1800900000 }, { almacen, rest, ahora: dia(7) })
-    expect(await desdeRespaldoLocal({ almacen })).toBe(1800000000 - 2 * 86400)
+    await registrarRespaldoLocal({ pc: 'pc1', chats: 1, mensajes: 1, hasta: 1800900000 }, { almacen, rest, ahora: dia(7) })
+    expect(await desdeRespaldoLocal('pc1', { almacen })).toBe(1800000000 - 2 * 86400)
+    expect(await desdeRespaldoLocal('pc2', { almacen })).toBe(0) // otra PC no tiene esos archivos: le toca entero
   })
 
   it('guarda solo los últimos 120', async () => {
@@ -56,6 +58,41 @@ describe('respaldo local (el que se baja a mano)', () => {
   it('si la base falla al anotar, no tira (el respaldo ya se hizo)', async () => {
     const rota = { leer: async () => null, guardar: async () => { throw new Error('base caída') } }
     await expect(registrarRespaldoLocal({ chats: 1, mensajes: 1 }, { almacen: rota, rest })).resolves.toBeNull()
+  })
+})
+
+describe('respaldo local en partes', () => {
+  const foto = (ts, tamano) => ({ ts, media: { estado: 'ok', archivo: 'f.jpg', tamano } })
+
+  it('parte por tamaño, sin huecos y sin cortar un minuto al medio', () => {
+    const mensajes = [foto(600, 60), { ts: 610, texto: 'ok' }, foto(659, 60), foto(700, 30), foto(6000, 50), foto(9000, 500), { ts: 9100 }]
+    const partes = partirRespaldo(mensajes, 0, 100)
+    expect(partes.map((p) => p.bytes)).toEqual([120, 80, 500])
+    // Cada mensaje cae en una sola parte.
+    for (const m of mensajes) expect(partes.filter((p) => m.ts >= p.desde && m.ts < p.hasta), `ts ${m.ts}`).toHaveLength(1)
+    expect(partirRespaldo([], 5)).toEqual([{ desde: 5, hasta: 5, bytes: 0 }])
+  })
+
+  it('cada PC lleva el suyo; lo que falta sobrevive a un reinicio y queda completo con la última parte', async () => {
+    const partes = [{ desde: 0, hasta: 60, bytes: 5 }, { desde: 60, hasta: 120, bytes: 5 }]
+    const empezar = async (pc, ahora) => {
+      const { ts } = await registrarRespaldoLocal({ pc, chats: 1, mensajes: 2, hasta: 100 }, { almacen, rest, ahora })
+      return empezarRespaldo({ usuarioId: 'bruno', ts, pc, desde: 0, total: 10, partes }, { almacen, ahora })
+    }
+    const a = await empezar('pc1', dia(0))
+    const b = await empezar('pc2', dia(1))
+    await Promise.all([anotarParte(a, 1, { archivos: 3 }, { almacen }), anotarParte(b, 0, { archivos: 1 }, { almacen })])
+
+    // Otro proceso lee lo mismo de la base.
+    const reiniciado = { ...almacen }
+    const [a2, b2] = await respaldosPendientes('bruno', { almacen: reiniciado })
+    expect([a2.pc, a2.hechas, b2.pc, b2.hechas]).toEqual(['pc1', [1], 'pc2', [0]])
+    expect(await respaldosPendientes('cristian', { almacen: reiniciado })).toEqual([])
+
+    await anotarParte(a2, 0, { archivos: 4 }, { almacen: reiniciado })
+    expect((await respaldosPendientes('bruno', { almacen: reiniciado })).map((r) => r.pc)).toEqual(['pc2'])
+    expect(guardado.historial.map((h) => [h.pc, h.completo, h.archivos])).toEqual([['pc2', false, 0], ['pc1', true, 7]])
+    expect(await vistaRespaldoLocal({ almacen })).not.toHaveProperty('enCurso')
   })
 })
 

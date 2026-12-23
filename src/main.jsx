@@ -10,6 +10,7 @@ import { hydrateSiteContent } from '@/store/useSiteStore'
 import { recordShareVisit } from '@/lib/vehicleClicks'
 import App from '@/App'
 import '@/styles/index.css'
+import '../Whatsapp/web/globos.js' // los `title` se ven con el estilo de la web
 
 // Consola de debug en el teléfono (Eruda). Se activa con ?debug=1 en la URL y
 // queda recordada; ?debug=0 la apaga. El bundle solo se descarga si está

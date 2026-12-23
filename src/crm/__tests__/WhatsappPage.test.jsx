@@ -248,7 +248,12 @@ describe('WhatsappPage', () => {
     // Mientras baja, el botón se pinta y dice el porcentaje; al terminar vuelve a como estaba.
     await delPanel({ tipo: 'nf-wa:descarga', pct: 40, texto: '40% · 8 MB de 20 MB.' })
     expect(screen.getByTestId('historial-avance')).toHaveStyle({ width: '40%' })
-    expect(screen.getByRole('button', { name: /Historial/ })).toHaveAttribute('title', '40% · 8 MB de 20 MB.')
+    expect(screen.getByRole('button', { name: /Respaldando/ })).toHaveAttribute('title', '40% · 8 MB de 20 MB.')
+    // Se cerró la sesión mientras bajaba: queda en pausa y al tocarlo sigue, sin abrir el menú.
+    await delPanel({ tipo: 'nf-wa:descarga', pct: 40, texto: '40%', pausada: true })
+    await userEvent.click(screen.getByRole('button', { name: /Pausado/ }))
+    expect(postMessage).toHaveBeenCalledWith({ tipo: 'nf-wa:seguir-descarga' }, 'http://localhost:3100')
+    expect(screen.queryByRole('menu', { name: 'Historial' })).not.toBeInTheDocument()
     await delPanel({ tipo: 'nf-wa:descarga', pct: null, texto: 'Listo' })
     expect(screen.queryByTestId('historial-avance')).not.toBeInTheDocument()
 
