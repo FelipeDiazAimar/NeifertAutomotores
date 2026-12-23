@@ -96,7 +96,8 @@ function VerificandoLinea() {
  * adentro del panel (otra página) el navegador no deja abrir el selector de archivos.
  */
 function ControlHistorial({ enviar, puedeCargar, descarga }) {
-  const pausada = !!descarga?.pausada // se cerró la sesión del CRM o se apagó la PC: al tocarlo, sigue
+  const pausada = descarga?.estado === 'pausada' // se cerró la sesión del CRM mientras bajaba: al tocarlo, sigue
+  const cortada = descarga?.estado === 'cortada' // no se puede seguir: el menú ofrece reiniciarlo
   const [abierto, setAbierto] = useState(false)
   const archivoRef = useRef(null)
 
@@ -127,7 +128,7 @@ function ControlHistorial({ enviar, puedeCargar, descarga }) {
         aria-haspopup={pausada ? undefined : 'menu'}
         className={cn(
           'group glass relative flex h-9 items-center gap-2 overflow-hidden rounded-full px-3.5 text-sm font-semibold transition-colors',
-          pausada ? 'text-neifert dark:text-neifert-light' : 'text-ink hover:text-[#1a9e52] dark:hover:text-whatsapp',
+          pausada || cortada ? 'text-neifert dark:text-neifert-light' : 'text-ink hover:text-[#1a9e52] dark:hover:text-whatsapp',
         )}
         title={descarga ? descarga.texto : 'Descargar o cargar el historial de chats'}
       >
@@ -142,8 +143,8 @@ function ControlHistorial({ enviar, puedeCargar, descarga }) {
         )}
         <Archive size={16} className="relative" />
         <span className="relative grid">
-          <span className={cn('col-start-1 row-start-1', descarga && 'group-hover:invisible')}>{pausada ? 'Pausado' : descarga ? 'Respaldando' : 'Historial'}</span>
-          {descarga && <span className="invisible col-start-1 row-start-1 text-center tabular-nums group-hover:visible">{descarga.pct}%</span>}
+          <span className={cn('col-start-1 row-start-1', descarga && !cortada && 'group-hover:invisible')}>{cortada ? 'Reiniciar' : pausada ? 'Pausado' : descarga ? 'Respaldando' : 'Historial'}</span>
+          {descarga && !cortada && <span className="invisible col-start-1 row-start-1 text-center tabular-nums group-hover:visible">{descarga.pct}%</span>}
         </span>
       </button>
       <input ref={archivoRef} type="file" accept=".zip,.rar,.enc" hidden onChange={alElegir} />
@@ -155,9 +156,9 @@ function ControlHistorial({ enviar, puedeCargar, descarga }) {
           <button type="button" role="menuitem" className={opcion} onClick={descargar}>
             <Download size={18} className="mt-0.5 shrink-0 text-ink-2" />
             <span>
-              <span className="block text-sm font-semibold text-ink">Respaldo cifrado</span>
-              <span className="block text-[12.5px] leading-snug text-ink-2">Los chats con sus fotos, audios, videos y documentos. La primera vez en cada PC baja todo, en varios archivos; después, solo lo nuevo. Guardalos todos.</span>
-              <span className="mt-1 block text-[11.5px] leading-snug text-ink-3">Si apagás esta PC queda en pausa y lo seguís después, acá mismo. La PC servidor tiene que quedar encendida.</span>
+              <span className="block text-sm font-semibold text-ink">{cortada ? 'Reiniciar el respaldo' : 'Respaldo cifrado'}</span>
+              <span className="block text-[12.5px] leading-snug text-ink-2">Los chats con sus fotos, audios, videos y documentos. La primera vez en cada PC baja todo; después, solo lo nuevo: guardá todos los archivos.</span>
+              <span className="mt-1 block text-[11.5px] leading-snug text-ink-3">No cierres el CRM ni la sesión, ni apagues la PC, hasta que termine: si se corta, hay que empezar de nuevo.</span>
             </span>
           </button>
           {/* Cargar un respaldo cambia los chats: solo administradores. */}
@@ -522,7 +523,7 @@ export default function WhatsappPage() {
         setEstado(e.data)
       } else if (tipo === 'nf-wa:descarga') {
         // Sin porcentaje: terminó, se cortó o no hay noticias (el panel lo dice).
-        setDescarga(Number.isFinite(e.data.pct) ? { pct: e.data.pct, texto: String(e.data.texto || ''), pausada: !!e.data.pausada } : null)
+        setDescarga(Number.isFinite(e.data.pct) ? { pct: e.data.pct, texto: String(e.data.texto || ''), estado: e.data.estado } : null)
       } else if (tipo === 'nf-wa:descarga-propia') {
         guardarDescargaRespaldo(String(e.data.id || ''))
       } else if (tipo === 'nf-wa:abrir' && typeof e.data.ruta === 'string' && /^\/crm\//.test(e.data.ruta)) {

@@ -37,7 +37,7 @@ export function suscribir(req, res) {
   })
   res.write('retry: 2000\n\n')
   const pestana = String(req.query.pestana || '').slice(0, 40) || Math.random().toString(36).slice(2)
-  clientes.set(res, { usuario: req.usuario || null, pestana })
+  clientes.set(res, { usuario: req.usuario || null, pestana, pc: String(req.query.pc || '') })
   // Apenas conecta, recibe quién más está usando el panel.
   res.write(`event: agentes\ndata: ${JSON.stringify(agentes())}\n\n`)
   req.on('close', () => {
@@ -47,14 +47,14 @@ export function suscribir(req, res) {
 }
 
 /**
- * `datos` puede ser una función (usuario) → datos, para lo que no todos pueden ver (el QR, el avance
+ * `datos` puede ser una función (usuario, pc) → datos, para lo que no todos pueden ver (el QR, el avance
  * de una descarga). Si devuelve undefined, a ese usuario no se le manda nada.
  */
 export function emitir(evento, datos) {
   const armar = (d) => `event: ${evento}\ndata: ${JSON.stringify(d)}\n\n`
   if (typeof datos === 'function') {
-    for (const [res, { usuario }] of clientes) {
-      const d = datos(usuario)
+    for (const [res, { usuario, pc }] of clientes) {
+      const d = datos(usuario, pc)
       if (d !== undefined) res.write(armar(d))
     }
     return

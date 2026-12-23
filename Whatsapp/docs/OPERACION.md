@@ -129,18 +129,15 @@ archivos ya están en R2) en `respaldo/mensajes/AAAA-MM-DD.enc`, cifrado con la 
 Mientras baja, el botón **Historial** del CRM dice **Respaldando** y se va pintando (al pasar el mouse dice el
 porcentaje; en el teléfono sale una barra) y al final avisa si terminó o se cortó.
 
-Sale en **partes** de unos 500 MB (varios `.enc`; cada uno sirve solo). El navegador puede preguntar si permite
-descargar varios archivos: hay que aceptar. Queda **en pausa** si se cierra la sesión del CRM o se apaga esa PC:
-al volver a entrar con el mismo usuario en ese navegador, el botón está en rojo y dice **Pausado**; al tocarlo
-sigue con las partes que faltan (la que estaba a medias se baja de nuevo). Si se apaga la PC servidor pasa lo
-mismo: se corta, y se sigue cuando vuelve. Cada PC (navegador) baja y sigue el suyo, también con
-el mismo usuario: se puede hacer en varias a la vez. Al terminar conviene revisar que estén todas
-("parte 01 de 16", etc.).
+Es **un solo archivo** `.enc`. Hasta que termine no hay que cerrar el CRM ni la sesión, ni apagar esa PC o la del servidor:
+si se corta, el botón dice **Reiniciar** y hay que empezar de nuevo (lo bajado a medias no sirve). Si solo se
+cierra la sesión del CRM, queda en pausa: al volver a entrar el botón dice **Pausado** y al tocarlo sigue. Cada
+PC (navegador) hace el suyo, también con el mismo usuario y a la vez.
 
 Es el de **Conexión → Exportar todos los chats**, que se guarda en la PC o en un disco. El primero es
 **completo** (todos los chats con sus archivos descargados); los siguientes traen **solo lo nuevo** desde el
 último que terminó de bajarse **en esa PC**, repitiendo 2 días. Hay que **guardarlos todos**. Va **siempre cifrado** con
-`WA_BACKUP_CLAVE`, igual que el de la nube: cada `.enc` va cifrado de a trozos (aguanta
+`WA_BACKUP_CLAVE`, igual que el de la nube: sale un solo archivo `.enc`, cifrado de a trozos (aguanta
 varios GB sin cargarse en memoria). Sin la clave el servidor no lo hace. Se abre con **Cargar
 respaldo** (acepta el `.enc`) o, sin el panel, con `npm run descifrar-respaldo -- archivo.enc`.
 

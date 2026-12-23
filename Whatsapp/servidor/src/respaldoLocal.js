@@ -9,14 +9,12 @@
  * pasan más de WA_RESPALDO_LOCAL_AVISO_DIAS (7) sin ninguno, se crea una alerta del CRM para
  * admin, dueño y a quienes se hayan marcado en el panel, una vez por semana.
  *
- * Sale en partes (varios .enc, cada uno sirve solo). Cada PC (navegador) lleva el suyo, así las
- * copias quedan enteras en cada una. Lo que falta queda en `enCurso`: si se apaga la PC que lo bajaba, o el
- * servidor, después se sigue ahí con las partes que faltan.
+ * Es un solo archivo. Cada PC (navegador) lleva la cuenta de los suyos, así las copias quedan enteras en cada
+ * una. Si se corta (cierran el navegador, se apaga la PC o el servidor) hay que hacerlo de nuevo.
  *
  * Los respaldos locales pueden solaparse entre sí (cada uno repite un poco del anterior, a
  * propósito): "Importar respaldo" (importar.js) los junta sin duplicar ni perder mensajes.
  */
-import crypto from 'node:crypto'
 import { MAX_HISTORIAL, almacenDeEstado } from './historialRespaldos.js'
 import { destinatariosAviso, avisarUsuarios } from './respaldoMensajes.js'
 import * as crm from './crm.js'
@@ -47,7 +45,7 @@ const enFila = (fn) => {
 
 /** Estado para el panel. */
 export async function vistaRespaldoLocal({ almacen = almacenPorDefecto, ahora = new Date() } = {}) {
-  const { enCurso: _, ...e } = await leerTodo(almacen)
+  const e = await leerTodo(almacen)
   const referencia = e.ultimo || e.vigilarDesde
   const dias = referencia ? (ahora - new Date(referencia)) / DIA_MS : null
   return { ...e, avisoDias: AVISO_DIAS(), atrasado: dias !== null && dias > AVISO_DIAS(), diasSinRespaldo: dias === null ? null : Math.floor(dias) }
@@ -114,84 +112,12 @@ export async function completarRespaldoLocal(ts, { archivos = 0 } = {}, { almace
   }
 }
 
-/* ---------------- En partes ---------------- */
+const CORTADO_MS = 7 * DIA_MS
 
-export const PARTE_BYTES = 500e6
-const MINUTO = 60
-
-/**
- * Corta los mensajes por fecha en partes de hasta `tope` bytes de archivos: [{ desde, hasta, bytes }], en
- * segundos, `hasta` sin incluir. Nunca corta un minuto al medio: al cargar, dos mensajes iguales del mismo
- * minuto en archivos distintos se toman por el mismo.
- */
-export function partirRespaldo(mensajes, desde = 0, tope = PARTE_BYTES) {
-  const porMinuto = new Map()
-  for (const m of mensajes) {
-    const minuto = Math.floor((m.ts || 0) / MINUTO) * MINUTO
-    porMinuto.set(minuto, (porMinuto.get(minuto) || 0) + (m.media?.estado === 'ok' ? m.media.tamano || 0 : 0))
-  }
-  const partes = [{ desde, hasta: desde, bytes: 0 }]
-  for (const [minuto, bytes] of [...porMinuto].sort((a, b) => a[0] - b[0])) {
-    let p = partes.at(-1)
-    if (p.bytes && bytes && p.bytes + bytes > tope) {
-      p.hasta = minuto
-      partes.push((p = { desde: minuto, hasta: minuto, bytes: 0 }))
-    }
-    p.bytes += bytes
-    p.hasta = minuto + MINUTO
-  }
-  return partes
-}
-
-// Los respaldos a medio bajar, uno por persona y PC (`usuario|pc`). En memoria (el avance los mira todo el tiempo) y en la base.
-const memoria = new WeakMap()
-function enCurso(almacen) {
-  if (!memoria.has(almacen)) {
-    const lectura = leerTodo(almacen).then((e) => e.enCurso || {})
-    lectura.catch(() => memoria.delete(almacen))
-    memoria.set(almacen, lectura)
-  }
-  return memoria.get(almacen)
-}
-const guardarEnCurso = async (almacen) => {
-  const pendientes = await enCurso(almacen)
-  return enFila(async () => almacen.guardar({ ...(await leerTodo(almacen)), enCurso: pendientes }))
-}
-
-/** Los respaldos que esa persona tiene sin terminar, uno por PC. */
-export async function respaldosPendientes(usuarioId, { almacen = almacenPorDefecto } = {}) {
-  return Object.values(await enCurso(almacen)).filter((r) => r.usuarioId === usuarioId)
-}
-
-// Los que nadie siguió (una PC que ya no se usa) se olvidan.
-const VENCE_MS = 60 * DIA_MS
-
-/** Empieza uno nuevo. `pc`: el navegador que lo baja, el único que lo puede seguir. */
-export async function empezarRespaldo(datos, { almacen = almacenPorDefecto, ahora = Date.now() } = {}) {
-  const { usuarioId, ts, pc, desde, total, partes } = datos
-  const respaldo = { id: crypto.randomBytes(16).toString('hex'), usuarioId, ts, pc, desde, total, partes, hechas: [], archivos: 0 }
-  const pendientes = await enCurso(almacen)
-  for (const [clave, r] of Object.entries(pendientes)) if (ahora - new Date(r.ts) > VENCE_MS) delete pendientes[clave]
-  pendientes[`${usuarioId}|${pc}`] = respaldo
-  await guardarEnCurso(almacen)
-  return respaldo
-}
-
-/** La parte `n` terminó de bajarse. Con la última, el respaldo queda completo. Nunca tira. */
-export async function anotarParte(respaldo, n, { archivos = 0 } = {}, { almacen = almacenPorDefecto } = {}) {
-  try {
-    if (respaldo.hechas.includes(n)) return
-    const pendientes = await enCurso(almacen)
-    respaldo.hechas.push(n)
-    respaldo.archivos += archivos
-    if (respaldo.hechas.length === respaldo.partes.length) {
-      delete pendientes[`${respaldo.usuarioId}|${respaldo.pc}`]
-      await completarRespaldoLocal(respaldo.ts, { archivos: respaldo.archivos }, { almacen })
-    }
-    await guardarEnCurso(almacen)
-  } catch (err) {
-    log('aviso', 'No se pudo anotar una parte del respaldo', err.message)
-  }
+/** ¿El último respaldo de esa PC se cortó? (Hace menos de una semana: después ya avisa la alerta.) */
+export async function respaldoCortado(pc, { almacen = almacenPorDefecto, ahora = Date.now() } = {}) {
+  const ultimo = pc && (await leerTodo(almacen)).historial.find((h) => h.pc === pc)
+  return !!ultimo && !ultimo.completo && ahora - new Date(ultimo.ts) < CORTADO_MS
 }
 
 /** Marca como hechas las alertas de respaldo local que seguían pendientes. */

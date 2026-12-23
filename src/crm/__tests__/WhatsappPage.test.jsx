@@ -250,10 +250,16 @@ describe('WhatsappPage', () => {
     expect(screen.getByTestId('historial-avance')).toHaveStyle({ width: '40%' })
     expect(screen.getByRole('button', { name: /Respaldando/ })).toHaveAttribute('title', '40% · 8 MB de 20 MB.')
     // Se cerró la sesión mientras bajaba: queda en pausa y al tocarlo sigue, sin abrir el menú.
-    await delPanel({ tipo: 'nf-wa:descarga', pct: 40, texto: '40%', pausada: true })
+    await delPanel({ tipo: 'nf-wa:descarga', pct: 40, texto: '40%', estado: 'pausada' })
     await userEvent.click(screen.getByRole('button', { name: /Pausado/ }))
     expect(postMessage).toHaveBeenCalledWith({ tipo: 'nf-wa:seguir-descarga' }, 'http://localhost:3100')
     expect(screen.queryByRole('menu', { name: 'Historial' })).not.toBeInTheDocument()
+    // Se cortó (apagaron la PC): el botón lo dice y el menú ofrece empezar de nuevo.
+    await delPanel({ tipo: 'nf-wa:descarga', pct: 0, texto: 'Se cortó', estado: 'cortada' })
+    postMessage.mockClear()
+    await userEvent.click(screen.getByRole('button', { name: /Reiniciar/ }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /Reiniciar el respaldo/ }))
+    expect(postMessage).toHaveBeenCalledWith({ tipo: 'nf-wa:exportar' }, 'http://localhost:3100')
     await delPanel({ tipo: 'nf-wa:descarga', pct: null, texto: 'Listo' })
     expect(screen.queryByTestId('historial-avance')).not.toBeInTheDocument()
 

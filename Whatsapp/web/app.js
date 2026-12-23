@@ -196,7 +196,7 @@ async function elegirExportacion(titulo) {
 }
 
 /**
- * El respaldo local: todos los chats con todos sus archivos, siempre cifrado (descarga directa), en partes.
+ * El respaldo local: todos los chats con todos sus archivos, siempre cifrado (descarga directa).
  * El servidor lo anota en el historial; si le falta la clave de cifrado, avisa en vez de bajar uno sin cifrar.
  */
 async function exportarTodo() {
@@ -204,39 +204,31 @@ async function exportarTodo() {
   // Sin la clave de cifrado el servidor no hace el respaldo (nunca sale uno sin cifrar): se avisa antes de bajar.
   if (state.config && state.config.respaldoCifrado === false) return toast('Falta WA_BACKUP_CLAVE en la configuración del servidor: el respaldo local va siempre cifrado.', 9000)
   if (matchMedia('(hover: none)').matches && !(await confirmar('Baja los chats con sus fotos, audios y videos (la primera vez, todo): puede pesar varios GB. Conviene hacerlo desde una computadora, o con wifi.', { titulo: '¿Descargar el respaldo en este teléfono?', aceptar: 'Descargar', icono: 'download' }))) return
-  await bajarRespaldo()
+  if (descargaEstado === 'bajando') return toast('El respaldo ya se está bajando en esta PC.')
+  if (descargaEstado === 'pausada') return seguirRespaldo()
+  // El CRM guarda este id: si se cierra la sesión, con él la pausa (src/crm/lib/descargaRespaldo.js).
+  const id = idAlAzar()
+  bajarDirecto(`/api/exportar?id=${id}&pc=${esteNavegador()}`)
+  avisarAlCrm({ tipo: 'nf-wa:descarga-propia', id })
+  descargaOculta = false
+  avanceDescarga({ estado: 'bajando' })
 }
 
-// Este navegador, para el servidor: cada PC baja su propio respaldo y lo sigue ahí.
+const idAlAzar = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
+// Este navegador, para el servidor: cada PC hace su propio respaldo.
 const esteNavegador = () => {
-  const id = leerLocal('nf-wa-pc', null) || [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
+  const id = leerLocal('nf-wa-pc', null) || idAlAzar()
   guardarLocal('nf-wa-pc', id)
   return id
 }
 
-let abriendoRespaldo = false
-/** Empieza el respaldo o sigue el que quedó en pausa: baja las partes que faltan. */
-async function bajarRespaldo() {
-  if (abriendoRespaldo) return
-  abriendoRespaldo = true
+/** Sigue el respaldo que quedó en pausa. */
+async function seguirRespaldo() {
   try {
-    const r = await api('/api/exportar/iniciar', { method: 'POST', json: { pc: esteNavegador() } })
-    // El CRM guarda este id: si se cierra la sesión, con él la pausa (src/crm/lib/descargaRespaldo.js).
-    avisarAlCrm({ tipo: 'nf-wa:descarga-propia', id: r.id })
-    descargaOculta = false
-    if (r.bajando) return toast('El respaldo ya se está bajando en esta PC.')
-    if (r.faltan.length > 1) toast(`Se baja en ${r.partes} archivos. Si el navegador pregunta, permití descargar varios.`, 10000)
-    // Se piden todas juntas y el servidor las manda de a una: así siguen aunque se cierre el CRM. Con HTTP/1.1
-    // el navegador abre hasta 6 conexiones por sitio y el panel se quedaría sin ninguna: ahí van de a 4.
-    const http2 = /^h[23]/.test(performance.getEntriesByType('navigation')[0]?.nextHopProtocol || '')
-    for (const parte of http2 ? r.faltan : r.faltan.slice(0, 4)) {
-      bajarDirecto(`/api/exportar?id=${r.id}&parte=${parte}`)
-      await new Promise((ok) => setTimeout(ok, 400)) // muy seguidas, el navegador descarta algunas
-    }
+    const { sigue } = await api('/api/exportar/seguir', { method: 'POST', json: { pc: esteNavegador() } })
+    if (!sigue) avanceDescarga({ estado: 'cortada', recien: true })
   } catch (err) {
-    toast(err.message, 9000)
-  } finally {
-    abriendoRespaldo = false
+    toast(err.message)
   }
 }
 
@@ -245,12 +237,13 @@ async function bajarRespaldo() {
  * CRM se pinta el botón "Historial"; la tarjeta queda para el teléfono y el panel suelto (ver .descarga).
  */
 let descargaTimer = null
+let descargaEstado = null
 let descargaOculta = false // escondieron la tarjeta: no vuelve hasta que termine o quede en pausa
-function avanceDescarga({ estado, hechos = 0, total = 0, parte = 1, partes = 1, pc }) {
-  if (pc !== leerLocal('nf-wa-pc', null)) return // lo está bajando otra PC
+function avanceDescarga({ estado, hechos = 0, total = 0, recien = false }) {
+  descargaEstado = estado
   const pausada = estado === 'pausada'
   const poner = (titulo, texto, pct = null) => {
-    avisarAlCrm({ tipo: 'nf-wa:descarga', pct, texto, pausada })
+    avisarAlCrm({ tipo: 'nf-wa:descarga', pct, texto, estado })
     // El título se lee en voz alta (role="status"): solo se toca cuando cambia.
     if ($('#descargaTitulo').textContent !== titulo) $('#descargaTitulo').textContent = titulo
     $('#descargaTexto').textContent = texto
@@ -262,23 +255,35 @@ function avanceDescarga({ estado, hechos = 0, total = 0, parte = 1, partes = 1, 
   }
   clearTimeout(descargaTimer)
   const barra = $('#descargaBarra')
-  $('#descargaSeguir').hidden = !pausada
+  $('#descargaSeguir').hidden = estado === 'bajando' || estado === 'lista'
+  $('#descargaSeguir').textContent = pausada ? 'Seguir' : 'Reiniciar'
   if (estado === 'bajando' || pausada) {
     $('#descarga').hidden = descargaOculta && !pausada
     const pct = total ? Math.min(99, Math.floor((hechos / total) * 100)) : 0
     barra.value = pct
     const cuanto = total ? `${pct}% · ${fmtBytes(hechos)} de ${fmtBytes(total)}. ` : ''
-    const archivo = partes > 1 ? `Archivo ${parte} de ${partes}. ` : ''
-    if (pausada) poner('Respaldo en pausa', `${cuanto}${archivo}Tocá para seguir desde donde quedó.`, pct)
-    else poner('Descargando el respaldo…', `${cuanto}${archivo}Si apagás esta PC queda en pausa y después lo seguís. No apagues la PC servidor: se corta.`, pct)
+    if (pausada) poner('Respaldo en pausa', `${cuanto}Se cerró la sesión del CRM. Tocá para seguir.`, pct)
+    else poner('Descargando el respaldo…', `${cuanto}No cierres el CRM ni la sesión, ni apagues la PC, hasta que termine.`, pct)
     // El servidor avisa cada 20 s como mucho. Si se reinicia o se corta internet, no llega ningún aviso más.
-    descargaTimer = setTimeout(() => terminar('Sin noticias de la descarga', 'Fijate que la PC servidor esté encendida. Lo que ya bajó no se pierde.'), 180_000)
+    descargaTimer = setTimeout(() => {
+      descargaEstado = null
+      terminar('Sin noticias de la descarga', 'Fijate que la PC servidor esté encendida. Si la descarga se cortó, hay que empezar de nuevo.')
+    }, 180_000)
     return
   }
-  // Terminó: se muestra aunque hayan ocultado la barra.
-  $('#descarga').hidden = false
-  barra.value = 100
-  terminar('Respaldo descargado', partes > 1 ? `Son ${partes} archivos .enc: guardalos todos, cada uno trae una parte.` : 'Guardá el archivo .enc junto con los anteriores: cada uno trae una parte.')
+  if (estado === 'cortada') {
+    barra.value = 0
+    const texto = 'El último respaldo se cortó y no quedó guardado. Hay que hacerlo de nuevo.'
+    poner('El respaldo se cortó', texto, 0)
+    if (!recien) return // se cortó antes de entrar: alcanza con el botón
+    $('#descarga').hidden = false
+    if (!$('#descarga').getClientRects().length) toast(texto, 10000)
+  } else {
+    // Terminó: se muestra aunque hayan ocultado la barra.
+    $('#descarga').hidden = false
+    barra.value = 100
+    terminar('Respaldo descargado', 'Guardá el archivo .enc junto con los anteriores.')
+  }
   if (state.view === 'connect') renderRespaldoMensajes()
 }
 
@@ -2016,7 +2021,7 @@ window.addEventListener('message', async (e) => {
   } else if (tipo === 'nf-wa:exportar' && (await delCrm(e))) {
     exportarTodo()
   } else if (tipo === 'nf-wa:seguir-descarga' && (await delCrm(e))) {
-    bajarRespaldo()
+    seguirRespaldo()
   } else if (tipo === 'nf-wa:importar' && (await delCrm(e))) {
     // El archivo lo elige el CRM (desde adentro del panel el navegador no deja abrir el selector).
     if (e.data.archivo instanceof Blob) {
@@ -4827,7 +4832,7 @@ async function sincronizar() {
 }
 
 function conectarEventos() {
-  const es = new EventSource(`/api/eventos?pestana=${PESTANA}`)
+  const es = new EventSource(`/api/eventos?pestana=${PESTANA}&pc=${esteNavegador()}`)
   es.addEventListener('open', () => {
     sincronizar()
     // Tras un corte el servidor olvidó qué chat tenía abierto esta pestaña.
@@ -5355,7 +5360,7 @@ document.addEventListener('click', async (e) => {
       $('#descarga').hidden = true
       break
     case 'descarga-seguir':
-      await bajarRespaldo()
+      await exportarTodo()
       break
     case 'log-filtro':
       state.logFiltro = t.dataset.valor
