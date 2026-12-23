@@ -129,7 +129,7 @@ El bot informa su estado cada minuto (`POST /api/bot/estado`); el recuento sale 
 ### 3. Opcional, en el WhatsApp del CRM
 
 - **Conexión → Preferencias → "Cargar en el CRM a quien escribe por primera vez":** crea el cliente solo para cualquier número nuevo que le escriba a la línea de la concesionaria. Viene apagado.
-- **Conexión → Respaldo de mensajes:** tocá **Respaldar en la nube** una vez para ver que diga "Verificado ✓".
+- **Conexión → Respaldo de mensajes:** tiene que decir "Verificado ✓" (el de la nube se hace solo cada 2 días).
 
 ---
 

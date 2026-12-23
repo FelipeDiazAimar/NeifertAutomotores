@@ -74,22 +74,25 @@ describe('exportar chats', () => {
     ]
     const mensajes = {
       [chats[0].id]: [
-        { id: 'a', ts: ts('2026-10-06T14:05:00'), deMi: false, tipo: 'nota_voz', media: { estado: 'ok', archivo: 'a.ogg' } },
+        { id: 'a', ts: ts('2026-10-06T14:05:00'), deMi: false, tipo: 'nota_voz', media: { estado: 'ok', archivo: 'a.ogg', tamano: 10 } },
         { id: 'b', ts: ts('2026-10-06T14:06:00'), deMi: true, tipo: 'documento', texto: '', media: { estado: 'ok', archivo: 'b.pdf', nombre: 'Presupuesto.pdf' } },
         { id: 'c', ts: ts('2026-10-06T14:07:00'), deMi: false, tipo: 'imagen', media: { estado: 'pendiente' } },
-        { id: 'd', ts: ts('2026-10-06T14:08:00'), deMi: false, tipo: 'sticker', media: { estado: 'ok', archivo: 'd.webp' } },
+        { id: 'd', ts: ts('2026-10-06T14:08:00'), deMi: false, tipo: 'sticker', media: { estado: 'ok', archivo: 'd.webp', tamano: 5 } },
       ],
       [chats[1].id]: [{ id: 'e', ts: ts('2026-10-06T10:00:00'), deMi: false, tipo: 'texto', texto: 'hola', autorNombre: 'Nico' }],
     }
     const guardados = { 'a.ogg': Buffer.from('OggS audio'), 'b.pdf': Buffer.from('%PDF') }
     const zip = zipEnVivo(destino)
+    const avances = []
     const r = await exportarConArchivos(zip, chats, {
+      avance: (bytes) => avances.push(bytes),
       mensajesDe: (id) => mensajes[id],
       leerMedia: async (_id, m) => guardados[m.media.archivo] || null,
     })
     await zip.terminar()
     const archivos = leerZip(Buffer.concat(trozos))
     expect(r).toEqual({ archivos: 2, faltan: 1 })
+    expect(avances).toEqual([10, 0, 5]) // el que falta también cuenta: la barra llega al final
     expect(Object.keys(archivos).sort()).toEqual([
       '5493564111111 - Juan Pérez/2026-10-06 14.05.00 Nota de voz.ogg',
       '5493564111111 - Juan Pérez/2026-10-06 14.06.00 Presupuesto.pdf',

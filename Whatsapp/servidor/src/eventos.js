@@ -46,14 +46,14 @@ export function suscribir(req, res) {
 }
 
 /**
- * `datos` puede ser una función (usuario) → datos, para lo que no todos pueden ver (el QR).
- * Si devuelve undefined, a ese usuario no se le manda nada.
+ * `datos` puede ser una función (usuario, pestana) → datos, para lo que no todos pueden ver (el QR)
+ * o es de una sola pestaña (el avance de su descarga). Si devuelve undefined, no se le manda nada.
  */
 export function emitir(evento, datos) {
   const armar = (d) => `event: ${evento}\ndata: ${JSON.stringify(d)}\n\n`
   if (typeof datos === 'function') {
-    for (const [res, { usuario }] of clientes) {
-      const d = datos(usuario)
+    for (const [res, { usuario, pestana }] of clientes) {
+      const d = datos(usuario, pestana)
       if (d !== undefined) res.write(armar(d))
     }
     return

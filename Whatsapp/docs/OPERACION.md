@@ -118,13 +118,15 @@ archivos ya están en R2) en `respaldo/mensajes/AAAA-MM-DD.enc`, cifrado con la 
 - **Aviso si la nube falla**: pasados `WA_RESPALDO_AVISO_DIAS` días (3 por defecto) sin un respaldo
   bueno, se crea una alerta "Respaldo de WhatsApp en la nube atrasado" **solo para el
   administrador** (push, mail y WhatsApp), una vez cada 24 h mientras siga atrasado.
-- **Estado y respaldo manual**: pestaña Conexión → "Respaldo de mensajes" → "Respaldar en la nube".
+- **Estado**: pestaña Conexión → "Respaldo de mensajes". Se hace solo: no hay botón para pedirlo a mano.
 - **Recuperar**: `npm run restaurar-mensajes` (el último) o
   `npm run restaurar-mensajes -- --fecha=AAAA-MM-DD`. Baja, descifra y deja un
   `Mensajes de WhatsApp Neifert AAAA-MM-DD.zip` en la carpeta actual; se carga desde el CRM con
   "Importar respaldo" (suma lo que falta, no duplica).
 
 ### Respaldo local (el que se baja a mano)
+
+Mientras baja, el panel muestra una barra con el porcentaje y avisa si terminó o se cortó.
 
 Es el de **Conexión → Exportar todos los chats**, que se guarda en la PC o en un disco. El primero es
 **completo** (todos los chats con sus archivos descargados); los siguientes traen **solo lo nuevo** desde el

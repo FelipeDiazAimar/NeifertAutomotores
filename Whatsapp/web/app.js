@@ -204,8 +204,38 @@ async function exportarTodo() {
   // Sin la clave de cifrado el servidor no hace el respaldo (nunca sale uno sin cifrar): se avisa antes de bajar.
   if (state.config && state.config.respaldoCifrado === false) return toast('Falta WA_BACKUP_CLAVE en la configuración del servidor: el respaldo local va siempre cifrado.', 9000)
   if (matchMedia('(hover: none)').matches && !(await confirmar('Baja los chats con sus fotos, audios y videos (la primera vez, todo): puede pesar varios GB. Conviene hacerlo desde una computadora, o con wifi.', { titulo: '¿Descargar el respaldo en este teléfono?', aceptar: 'Descargar', icono: 'download' }))) return
-  bajarDirecto('/api/exportar')
-  toast('Descargando el respaldo (cifrado). Con muchas fotos y videos tarda: el navegador muestra el avance.', 9000)
+  bajarDirecto(`/api/exportar?pestana=${PESTANA}`)
+  $('#descarga').hidden = false
+  avanceDescarga({ estado: 'bajando' })
+}
+
+/** Barra de la descarga del respaldo: el servidor informa cuánto mandó (evento "exportacion"). */
+let descargaTimer = null
+function avanceDescarga({ estado, hechos = 0, total = 0 }) {
+  const poner = (titulo, texto) => {
+    // El título se lee en voz alta (role="status"): solo se toca cuando cambia.
+    if ($('#descargaTitulo').textContent !== titulo) $('#descargaTitulo').textContent = titulo
+    $('#descargaTexto').textContent = texto
+  }
+  clearTimeout(descargaTimer)
+  const barra = $('#descargaBarra')
+  if (estado === 'bajando') {
+    const pct = total ? Math.min(99, Math.floor((hechos / total) * 100)) : 0
+    barra.value = pct
+    poner('Descargando el respaldo…', `${total ? `${pct}% · ${fmtBytes(hechos)} de ${fmtBytes(total)}. ` : ''}No cierres el navegador ni apagues la PC hasta que termine.`)
+    // Si el servidor se reinicia o se corta internet, no llega ningún aviso más.
+    descargaTimer = setTimeout(() => poner('Sin noticias de la descarga', 'Fijate en las descargas del navegador si sigue. Si se cortó, volvé a tocar Exportar.'), 180_000)
+    return
+  }
+  // Terminó o se cortó: se muestra aunque hayan ocultado la barra.
+  $('#descarga').hidden = false
+  if (estado === 'lista') {
+    barra.value = 100
+    poner('Respaldo descargado', 'Guardá el archivo .enc junto con los anteriores: cada uno trae una parte.')
+  } else {
+    poner('La descarga se cortó', 'No quedó ningún respaldo. Volvé a tocar Exportar y dejala terminar.')
+  }
+  if (state.view === 'connect') renderRespaldoMensajes()
 }
 
 /*
@@ -4650,7 +4680,7 @@ async function renderSofia() {
   }, 30_000)
 }
 
-/** Respaldo programado de los mensajes (solo quien maneja la línea): último bueno, si se pudo leer de vuelta y "Respaldar en la nube". */
+/** Respaldo programado de los mensajes (solo quien maneja la línea): el último en la nube, si se pudo leer de vuelta, y el último local. */
 async function renderRespaldoMensajes() {
   if (!puede.linea()) return
   const el = $('#respaldoMsgCard')
@@ -4670,10 +4700,9 @@ async function renderRespaldoMensajes() {
   const loc = r.local
   const ultimoLocal = loc?.ultimo ? new Date(loc.ultimo).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : null
   const detalleLocal = loc?.historial?.[0]
-  el.innerHTML = `<div class="toggle-row"><div>${fecha ? `Respaldo en la nube: ${esc(fecha)}` : 'Respaldo en la nube: todavía no hay'}<span>${esc(estado)}${r.ultimoOk ? ` · ${fmtNum(r.chats)} chats · ${fmtNum(r.mensajes)} mensajes` : ''}</span></div>
-    <button class="btn ghost" data-act="respaldar-mensajes" ${r.activo && !r.corriendo ? '' : 'disabled'}>${ic('download')}${r.corriendo ? 'Respaldando…' : 'Respaldar en la nube'}</button></div>
-    <p class="card-sub">En la nube: cada 2 días, solo el texto (las fotos y archivos ya están en R2), cifrado. Si deja de funcionar se avisa solo al administrador.</p>
-    <div class="toggle-row"><div>${ultimoLocal ? `Respaldo local: ${esc(ultimoLocal)}` : 'Respaldo local: todavía no se hizo ninguno'}<span>${loc?.atrasado ? `⚠ Hace ${loc.diasSinRespaldo} días sin respaldo local` : 'Al día'}${detalleLocal ? ` · ${fmtNum(detalleLocal.chats)} chats · ${fmtNum(detalleLocal.mensajes)} mensajes${detalleLocal.usuario ? ` · ${esc(detalleLocal.usuario)}` : ''}` : ''}</span></div>
+  el.innerHTML = `<div class="toggle-row"><div>${fecha ? `Respaldo en la nube: ${esc(fecha)}` : 'Respaldo en la nube: todavía no hay'}<span>${esc(estado)}${r.ultimoOk ? ` · ${fmtNum(r.chats)} chats · ${fmtNum(r.mensajes)} mensajes` : ''}</span></div></div>
+    <p class="card-sub">En la nube: se hace solo cada 2 días, solo el texto (las fotos y archivos ya están en R2), cifrado. Si deja de funcionar se avisa solo al administrador.</p>
+    <div class="toggle-row"><div>${ultimoLocal ? `Respaldo local: ${esc(ultimoLocal)}` : 'Respaldo local: todavía no se hizo ninguno'}<span>${loc?.atrasado ? `⚠ Hace ${loc.diasSinRespaldo} días sin respaldo local` : detalleLocal?.completo === false ? '⚠ La última descarga no terminó (o sigue en curso)' : 'Al día'}${detalleLocal ? ` · ${fmtNum(detalleLocal.chats)} chats · ${fmtNum(detalleLocal.mensajes)} mensajes${detalleLocal.usuario ? ` · ${esc(detalleLocal.usuario)}` : ''}` : ''}</span></div>
     <button class="btn ghost" data-act="exportar-todo">${ic('download')}Descargar</button></div>
     <p class="card-sub">Local: el que se descarga y se guarda en la PC o en un disco. El primero es completo y los siguientes traen lo nuevo: guardalos todos. Queda anotado apenas tocás el botón; el de la nube no cuenta como local. Si pasan más de ${loc?.avisoDias || 7} días sin uno, se avisa a admin, dueño y a quienes marques abajo. Se pueden solapar entre sí: al cargarlos no se duplica nada.</p>
     <div id="avisarRespaldo"></div>`
@@ -4773,6 +4802,7 @@ function conectarEventos() {
     if ($('#catalogoDlg').open) renderCatalogo()
   })
   es.addEventListener('importacion', (e) => avanceRespaldo(JSON.parse(e.data)))
+  es.addEventListener('exportacion', (e) => avanceDescarga(JSON.parse(e.data)))
   es.addEventListener('respuestas', (e) => {
     respuestas = JSON.parse(e.data)
     if ($('#respuestasDlg').open && $('#respuestaForm').hidden) renderRespuestas()
@@ -5267,16 +5297,8 @@ document.addEventListener('click', async (e) => {
       await exportarTodo()
       break
     }
-    case 'respaldar-mensajes':
-      t.disabled = true
-      toast('Respaldando los mensajes…', 600000)
-      try {
-        const r = await api('/api/respaldo/mensajes', { method: 'POST' })
-        toast(`Respaldo en la nube listo y verificado: ${fmtNum(r.chats)} chats, ${fmtNum(r.mensajes)} mensajes.`, 5000)
-      } catch (err) {
-        toast(`No se pudo respaldar: ${err.message}`, 8000)
-      }
-      renderRespaldoMensajes()
+    case 'descarga-ocultar':
+      $('#descarga').hidden = true
       break
     case 'log-filtro':
       state.logFiltro = t.dataset.valor

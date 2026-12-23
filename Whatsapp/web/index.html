@@ -298,6 +298,11 @@
 </div>
 <input type="file" id="fileInput" hidden>
 <div class="toast" id="toast" role="status" hidden></div>
+<div class="descarga" id="descarga" hidden>
+  <div class="descarga-cab"><b id="descargaTitulo" role="status"></b><button data-act="descarga-ocultar" aria-label="Ocultar el avance"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <progress id="descargaBarra" max="100" value="0" aria-label="Avance de la descarga del respaldo"></progress>
+  <p id="descargaTexto"></p>
+</div>
 
 <script src="app.js"></script>
 </body>

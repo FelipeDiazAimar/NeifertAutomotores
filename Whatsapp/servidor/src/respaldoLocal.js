@@ -21,7 +21,7 @@ const CLAVE = 'respaldo_local'
 const DIA_MS = 86400e3
 const AVISO_DIAS = () => (Number(process.env.WA_RESPALDO_LOCAL_AVISO_DIAS) > 0 ? Number(process.env.WA_RESPALDO_LOCAL_AVISO_DIAS) : 7)
 
-const COMO = 'Bajalo desde una computadora: WhatsApp → Conexión → Exportar todos los chats (con la ventana angosta: menú ••• → Descargar respaldo completo). "Respaldar en la nube" es otro respaldo y no cuenta para este aviso.'
+const COMO = 'Bajalo desde una computadora: WhatsApp → Conexión → Exportar todos los chats (con la ventana angosta: menú ••• → Descargar respaldo), y esperá a que la barra llegue al final.'
 
 // Lo que cada respaldo repite del anterior, para que no quede ningún hueco entre los dos.
 const SOLAPE_SEG = 2 * 86400

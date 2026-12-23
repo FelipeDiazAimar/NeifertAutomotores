@@ -138,8 +138,8 @@ function ControlHistorial({ enviar, puedeCargar }) {
           <button type="button" role="menuitem" className={opcion} onClick={descargar}>
             <Download size={18} className="mt-0.5 shrink-0 text-ink-2" />
             <span>
-              <span className="block text-sm font-semibold text-ink">Respaldo completo (cifrado)</span>
-              <span className="block text-[12.5px] leading-snug text-ink-2">Todos los chats con sus fotos, audios, videos y documentos, cifrado igual que el de la nube. Se abre con “Cargar respaldo”.</span>
+              <span className="block text-sm font-semibold text-ink">Respaldo cifrado</span>
+              <span className="block text-[12.5px] leading-snug text-ink-2">Los chats con sus fotos, audios, videos y documentos. La primera vez baja todo; después, solo lo nuevo: guardá todos los archivos.</span>
             </span>
           </button>
           {/* Cargar un respaldo cambia los chats: solo administradores. */}

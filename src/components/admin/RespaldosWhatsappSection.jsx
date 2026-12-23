@@ -41,7 +41,7 @@ export default function RespaldosWhatsappSection() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-ink-3">
-        Respaldos locales (los que se bajan con “Exportar todos los chats”: siempre completos, con todos los archivos, y cifrados) y
+        Respaldos locales (los que se bajan con “Exportar todos los chats”: el primero completo y los siguientes con lo nuevo, con los archivos y cifrados) y
         automáticos en la nube (solo el texto, cifrado: las fotos, audios y documentos ya están en R2).
       </p>
 
@@ -106,6 +106,7 @@ export default function RespaldosWhatsappSection() {
                           `${(h.mensajes || 0).toLocaleString('es-AR')} mensajes`,
                           peso(h.bytes),
                           contenido(h),
+                          h.completo === false && 'La descarga no terminó (o sigue en curso)',
                         ]
                           .filter(Boolean)
                           .join(' · ')

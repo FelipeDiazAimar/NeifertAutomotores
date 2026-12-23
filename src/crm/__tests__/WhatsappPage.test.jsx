@@ -242,7 +242,7 @@ describe('WhatsappPage', () => {
     await delPanel({ ...estado, puedeRespaldar: true, puedeHistorial: false })
     await userEvent.click(screen.getByRole('button', { name: /Historial/ }))
     expect(screen.queryByText(/Cargar un respaldo/)).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('menuitem', { name: /Respaldo completo/ }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /Respaldo cifrado/ }))
     expect(postMessage).toHaveBeenCalledWith({ tipo: 'nf-wa:exportar' }, 'http://localhost:3100')
 
     // Administrador: las dos.

@@ -102,9 +102,10 @@ export function nombreAdjunto(m) {
 /**
  * Escribe en `zip` (ver zipEnVivo) la carpeta de cada chat con su texto y sus archivos.
  * `leerMedia(chatId, mensaje)` devuelve el archivo (Buffer) o null si no está.
+ * `avance(bytes)` se llama después de cada archivo, esté o no, con el tamaño que figura en el mensaje.
  * Devuelve cuántos archivos fueron y cuántos no se encontraron.
  */
-export async function exportarConArchivos(zip, chats, { mensajesDe, leerMedia }) {
+export async function exportarConArchivos(zip, chats, { mensajesDe, leerMedia, avance = () => {} }) {
   let archivos = 0
   let faltan = 0
   for (const chat of chats) {
@@ -119,12 +120,14 @@ export async function exportarConArchivos(zip, chats, { mensajesDe, leerMedia })
         .catch(() => null)
       if (!datos) {
         faltan++
+        avance(m.media.tamano || 0)
         continue
       }
       const nombre = nombreAdjunto(m)
       await zip.agregar(`${carpeta}/${nombre}`, datos, { comprimir: false, fecha: new Date(m.ts * 1000) })
       adjuntos.set(m.id, nombre)
       archivos++
+      avance(m.media.tamano || 0)
     }
     await zip.agregar(`${carpeta}/Chat de WhatsApp.txt`, textoDeChat(chat, mensajes, adjuntos))
   }
