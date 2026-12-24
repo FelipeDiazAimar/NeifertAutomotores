@@ -29,6 +29,7 @@ import { agentes, emitir, log, marcarViendo, ocupanteDe, suscribir, ultimosLogs 
 import { ARRANQUE, CIERRE, copiarRegistroALaNube, diagnosticoArranque, guardarRegistro } from './src/registroNube.js'
 import { cerrarSesion, exigirCabecera, exigirEscritura, exigirLinea, exigirSesion, iniciarSesion, sesionActual, sinUsuario } from './src/auth.js'
 import { vigilarAlertas } from './src/alertas.js'
+import { cambiarMasivo, crearMasivo, listarMasivos, vigilarMasivos } from './src/masivos.js'
 import { vigilarRespaldoMensajes, vistaRespaldoMensajes } from './src/respaldoMensajes.js'
 import { completarRespaldoLocal, desdeRespaldoLocal, registrarRespaldoLocal, respaldoCortado, vigilarRespaldoLocal, vistaRespaldoLocal } from './src/respaldoLocal.js'
 import { crearCifrador, descifrarArchivo, esRespaldoCifrado } from './src/cifradoFlujo.js'
@@ -504,6 +505,11 @@ app.post('/api/chats/:id/crm/seguimiento', exigirEscritura, accion('crm_seguimie
 app.post('/api/chats/:id/crm/tarea', exigirEscritura, accion('crm_tarea', (req) => crm.crearTarea(chatId(req), req.body || {}, req.usuario), (req, r) => ({ cliente: r.clienteId, tarea: r.tareaId })))
 app.post('/api/chats/:id/crm/alerta', exigirEscritura, accion('crm_alerta', (req) => crm.crearAlerta(chatId(req), req.body || {}, req.usuario), (req, r) => ({ cliente: r.clienteId, alerta: r.alertaId })))
 
+// Mensaje masivo (src/masivos.js): solo administradores, porque arriesga el número de la línea.
+app.get('/api/masivos', exigirEscritura, ruta(() => listarMasivos()))
+app.post('/api/masivos', exigirEscritura, accion('crear_masivo', (req) => crearMasivo(req.body, req.usuario), (req, r) => ({ masivo: r.id, destinos: r.total, inicio: r.inicio })))
+app.post('/api/masivos/:masivo/:accion', exigirEscritura, accion('cambiar_masivo', (req) => cambiarMasivo(req.params.masivo, req.params.accion), (req) => ({ masivo: req.params.masivo, accion: req.params.accion })))
+
 app.get('/api/chats/:id/integrantes',ruta((req) => wa.integrantesDe(chatId(req))))
 app.post('/api/chats/:id/reaccion', exigirEscritura, accion('reaccion', (req) => wa.enviarReaccion(chatId(req), req.body?.id, req.body?.emoji), (req) => ({ mensaje: req.body?.id })))
 app.post('/api/chats/:id/eliminar', exigirEscritura, accion('eliminar_mensaje', (req) => wa.eliminarMensaje(chatId(req), req.body?.id), (req) => ({ mensaje: req.body?.id })))
@@ -668,6 +674,7 @@ const servidor = app.listen(PUERTO, HOST, () => {
       log,
     })
   }
+  vigilarMasivos({ conectado: () => wa.estadoConexion(null).conexion === 'conectado', enviarTexto: wa.enviarTexto })
   // Respaldo de los mensajes cada 2 días (con aviso a admin/dueño si se atrasa): solo con la base en Supabase.
   if (almacen.modo === 'supabase') {
     vigilarRespaldoMensajes()

@@ -303,17 +303,26 @@
 
 .fwd-dlg { width: min(460px, calc(100vw - 32px)); }
 .fwd-dlg input[type='search'] { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--field); background: var(--solid); font: inherit; color: inherit; }
-.fwd-lista { max-height: min(46vh, 380px); overflow-y: auto; display: flex; flex-direction: column; margin: 4px 0; }
+.fwd-lista { list-style: none; padding: 0; max-height: min(46vh, 380px); overflow-y: auto; display: flex; flex-direction: column; margin: 4px 0; }
 .fwd-lista .empty { padding: 20px 8px; text-align: center; font-size: 13px; color: var(--ink-3); }
 .fwd-fila { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: 10px; text-align: left; }
 .fwd-fila:hover { background: var(--hover); }
 .fwd-fila.on { background: var(--wa-soft); }
 .fwd-fila .avatar { width: 38px; height: 38px; font-size: 13px; flex: none; }
-.fwd-fila > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fwd-fila > span:not(.avatar, .fwd-check) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .fwd-fila b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fwd-fila .tnum { font-size: 11.5px; color: var(--ink-3); }
 .fwd-check { flex: none; width: 22px; display: grid; place-items: center; color: var(--wa); }
 .fwd-check svg.i { width: 16px; height: 16px; }
+.masivo-dlg { max-height: calc(100dvh - 32px); overflow-y: auto; }
+.masivo-dlg .fwd-lista { max-height: min(30vh, 260px); }
+#masivoActivos { margin: 8px 0; }
+#masivoActivos .toggle-row > div { min-width: 0; overflow-wrap: anywhere; }
+.masivo-paso { font-size: 13px; }
+.masivo-btn { flex: none; align-self: center; }
+.sin-servidor [data-act="masivo"] { display: none; }
+/* Con el celular en modo teléfono está en el menú "•••". */
+.modo-tel .masivo-btn { display: none; }
 
 /* ---------- Archivos con forma de mensaje (pestaña de archivos) ---------- */
 .info-archivos { display: flex; flex-direction: column; gap: 16px; }

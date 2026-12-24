@@ -34,6 +34,7 @@
   <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.2 7.8-2.1 6.3-6.3 2.1 2.1-6.3z"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-megafono" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5Z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
@@ -125,6 +126,7 @@
               <button type="button" role="menuitemradio" aria-checked="false" data-tema-tel="light">Claro</button>
               <button type="button" role="menuitemradio" aria-checked="false" data-tema-tel="dark">Oscuro</button>
             </div>
+            <button type="button" role="menuitem" class="solo-escritura" data-act="masivo">Mensaje masivo</button>
             <button type="button" role="menuitem" data-act="exportar-todo">Descargar respaldo</button>
             <button type="button" role="menuitem" data-act="cerrar-sesion-tel" class="tel-salir">Cerrar sesión</button>
           </div>
@@ -135,6 +137,7 @@
             <input id="search" type="search" placeholder="Buscar un chat o iniciar uno nuevo" autocomplete="off">
           </label>
           <button class="new-chat" data-act="nuevo-chat" aria-label="Escribirle a un número nuevo" title="Nuevo chat"><svg class="i"><use href="#i-plus"/></svg></button>
+          <button class="icon-btn masivo-btn solo-escritura" data-act="masivo" aria-label="Mensaje masivo" title="Mensaje masivo"><svg class="i"><use href="#i-megafono"/></svg></button>
         </div>
         <div class="chips" id="filters"></div>
       </div>
@@ -291,6 +294,28 @@
     <button class="btn ghost" type="button" data-act="cerrar-respuestas">Cerrar</button>
     <button class="btn primary" type="button" data-act="respuesta-nueva"><svg class="i"><use href="#i-plus"/></svg>Nueva</button>
   </div>
+</dialog>
+<dialog class="dlg fwd-dlg masivo-dlg" id="masivoDlg">
+  <h2>Mensaje masivo</h2>
+  <div id="masivoActivos"></div>
+  <form class="respuesta-form" id="masivoForm">
+    <label for="masivoTexto">1. Escribí el mensaje
+      <textarea id="masivoTexto" rows="3" maxlength="4000" required placeholder="Ej.: ¡Felices fiestas! Les desea todo el equipo de Neifert Automotores."></textarea>
+    </label>
+    <b class="masivo-paso" id="masivoPaso2">2. Elegí a quién</b>
+    <div class="chips" id="masivoTipos" role="group" aria-labelledby="masivoPaso2"></div>
+    <input type="search" id="masivoBuscar" placeholder="Buscar un chat" aria-label="Buscar un chat">
+    <ul class="fwd-lista" id="masivoLista"></ul>
+    <b class="masivo-paso" id="masivoPaso3">3. Cuándo empieza</b>
+    <div class="chips" id="masivoCuando" role="group" aria-labelledby="masivoPaso3"></div>
+    <input type="datetime-local" id="masivoInicio" aria-label="Día y hora de inicio" hidden>
+    <p class="hint" id="masivoRitmo"></p>
+    <p class="err" id="masivoErr" role="alert" hidden></p>
+    <div class="btn-row">
+      <button class="btn ghost" type="button" data-act="cerrar-masivo">Cerrar</button>
+      <button class="btn primary" type="submit" id="masivoOk" disabled>Enviar</button>
+    </div>
+  </form>
 </dialog>
 <div class="lightbox" id="lightbox" hidden>
   <button class="close" data-act="lb-close" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button>

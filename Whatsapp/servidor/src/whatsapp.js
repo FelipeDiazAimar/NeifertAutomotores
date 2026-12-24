@@ -63,6 +63,7 @@ import { extensionDe } from './tipos.js'
 import { respaldarEnv, respaldarSesion, respaldoActivo } from './respaldo.js'
 import { auditar } from './auditoria.js'
 import { manejaLinea, sinUsuario, usuarioActual } from './auth.js'
+import { frenarMasivos } from './masivos.js'
 import { aNotaDeVoz, duracionOgg, fotoJpeg, formaDeOnda, miniatura } from './audio.js'
 import { claveFoto, configurarFotos, pedirFotos, pedirFotosDeTodos, repararFotos } from './fotos.js'
 import { borrar as borrarArchivo, guardar as guardarArchivo, leer as leerArchivo, listarArchivos, medirR2 } from './archivos.js'
@@ -579,6 +580,7 @@ async function alActualizarConexion(s, { connection, lastDisconnect, qr }) {
       // 403: WhatsApp rechaza la cuenta (suele ser un bloqueo). Se reintenta cada 30 min.
       log('error', 'WhatsApp rechazó la conexión (403)', 'Puede ser un bloqueo del número: revisá el celular. Se reintenta cada 30 min.')
       alertar('WhatsApp rechazó la conexión (403)', 'Puede ser un bloqueo o una restricción del número. Revisá el celular de la concesionaria; ver "Plan si bloquean el número" en docs/OPERACION.md.', { clave: '403' })
+      frenarMasivos('WhatsApp rechazó la conexión (403): puede ser un bloqueo del número.')
       setConexion('desconectado')
       programar(30 * 60e3)
     } else if (codigo === 405) {

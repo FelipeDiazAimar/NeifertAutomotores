@@ -50,6 +50,8 @@ export const usuarioActual = () => contexto.getStore()?.usuario || null
  * al empleado que tocó el botón y le firmaría todo lo que pase después.
  */
 export const sinUsuario = (fn) => contexto.exit(fn)
+/** Corre `fn` a nombre de `usuario`, para lo que se programa y sale después del pedido (masivos.js). */
+export const comoUsuario = (usuario, fn) => contexto.run({ usuario }, fn)
 
 /* ---------------- Firma de la cookie ---------------- */
 

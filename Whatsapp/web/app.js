@@ -3604,6 +3604,130 @@ async function enviarContactosElegidos() {
   }
 }
 
+/* Mensaje masivo: un texto a varios chats, de a uno y con pausas. El ritmo lo maneja el servidor (src/masivos.js). */
+const masivo = { ids: new Set(), grupos: false, programar: false, ritmo: null, lista: [] }
+
+async function abrirMasivo() {
+  try {
+    Object.assign(masivo, await api('/api/masivos'))
+  } catch (err) {
+    return toast(err.message)
+  }
+  masivo.ids.clear()
+  masivo.grupos = false
+  masivo.programar = false
+  $('#masivoInicio').value = ''
+  $('#masivoBuscar').value = ''
+  $('#masivoErr').hidden = true
+  $('#masivoDlg').showModal()
+  renderMasivosActivos()
+  renderMasivo()
+}
+
+function chatsDelMasivo() {
+  const q = $('#masivoBuscar').value.trim().toLowerCase()
+  return [...state.chats.values()]
+    .filter((c) => !!c.esGrupo === masivo.grupos && (q || !c.archivado))
+    .filter((c) => !q || `${c.nombre} ${c.telefono || ''}`.toLowerCase().includes(q))
+    .sort(ordenChats)
+}
+
+/** Cuándo saldría el último de `n`, con las pausas promedio y el horario del servidor. */
+function finMasivo(n, inicio) {
+  const r = masivo.ritmo
+  const t = new Date(inicio)
+  for (let i = 1; ; i++) {
+    if (t.getHours() >= r.hasta) {
+      t.setDate(t.getDate() + 1)
+      t.setHours(r.desde, 0, 0, 0)
+    } else if (t.getHours() < r.desde) t.setHours(r.desde, 0, 0, 0)
+    if (i >= n) return t
+    const [a, b] = i % r.cada ? r.pausaMin : r.descansoMin
+    t.setTime(t.getTime() + ((a + b) / 2) * 60_000)
+  }
+}
+
+const fmtMasivo = (ts) => {
+  const d = new Date(ts)
+  const hora = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
+  const dia = d.toDateString() === new Date().toDateString() ? 'hoy' : `el ${d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric' })}`
+  return `${dia} a las ${hora}`
+}
+const inicioMasivo = () => (masivo.programar && $('#masivoInicio').value ? new Date($('#masivoInicio').value).getTime() : null)
+
+function renderMasivo() {
+  const chats = chatsDelMasivo()
+  const n = masivo.ids.size
+  $('#masivoTipos').innerHTML = `
+    <button type="button" class="chip" data-act="masivo-tipo" data-valor="contactos" aria-pressed="${!masivo.grupos}">Contactos</button>
+    <button type="button" class="chip" data-act="masivo-tipo" data-valor="grupos" aria-pressed="${masivo.grupos}">Grupos</button>
+    <button type="button" class="chip" data-act="masivo-todos" ${chats.length ? '' : 'disabled'}>Elegir todos (${fmtNum(chats.length)})</button>
+    ${chats.length > 120 ? '<button type="button" class="chip" data-act="masivo-ultimos" data-valor="120">Últimos 120</button>' : ''}
+    ${n ? `<button type="button" class="chip" data-act="masivo-ninguno">Sacar todos (${fmtNum(n)})</button>` : ''}`
+  $('#masivoLista').innerHTML = chats.length
+    ? chats
+        .slice(0, 300)
+        .map((c) => {
+          const r = rotuloChat(c)
+          const on = masivo.ids.has(c.id)
+          return `<li><button type="button" class="fwd-fila ${on ? 'on' : ''}" data-masivo-fila="${esc(c.id)}" aria-pressed="${on}">
+            ${avatarHtml(c)}
+            <span><b>${esc(r.titulo)}</b>${r.sub ? `<span class="tnum">${esc(r.sub)}</span>` : ''}</span>
+            <span class="fwd-check">${on ? ic('check') : ''}</span>
+          </button></li>`
+        })
+        .join('') + (chats.length > 300 ? `<li class="empty">Hay ${fmtNum(chats.length - 300)} más: buscalos por nombre o número.</li>` : '')
+    : '<li class="empty">Ningún chat coincide.</li>'
+  $('#masivoCuando').innerHTML = `
+    <button type="button" class="chip" data-act="masivo-cuando" data-valor="ahora" aria-pressed="${!masivo.programar}">Ahora</button>
+    <button type="button" class="chip" data-act="masivo-cuando" data-valor="programar" aria-pressed="${masivo.programar}">Elegir día y hora</button>`
+  $('#masivoInicio').hidden = !masivo.programar
+  $('#masivoInicio').required = masivo.programar
+  $('#masivoRitmo').textContent = n
+    ? `Salen de a uno, con pausas, de ${masivo.ritmo.desde} a ${masivo.ritmo.hasta} h. El último sale ${fmtMasivo(finMasivo(n, Math.max(inicioMasivo() || 0, Date.now())))}, aproximadamente. Podés cerrar esta ventana: se manda igual.`
+    : 'Salen de a uno, con pausas, para cuidar el número.'
+  $('#masivoOk').disabled = !n
+  $('#masivoOk').textContent = `${masivo.programar ? 'Programar' : 'Enviar'}${n ? ` a ${fmtNum(n)}` : ''}`
+}
+
+function renderMasivosActivos() {
+  $('#masivoActivos').innerHTML = masivo.lista
+    .map((c) => {
+      const estado = c.estado === 'listo' ? 'Terminado' : c.estado === 'detenido' ? 'Detenido' : c.inicio > Date.now() ? `Empieza ${fmtMasivo(c.inicio)}` : 'Enviando'
+      const texto = c.texto.length > 60 ? `${c.texto.slice(0, 60)}…` : c.texto
+      return `<div class="toggle-row"><div>${esc(texto)}<span>${esc(estado)} · ${fmtNum(c.enviados)} de ${fmtNum(c.total)} enviados${c.errores ? ` · ${fmtNum(c.errores)} no salieron` : ''}${c.por ? ` · ${esc(c.por.nombre)}` : ''}${c.motivo ? ` · ${esc(c.motivo)}` : ''}</span></div>
+        ${c.estado === 'listo' ? '' : `<button type="button" class="btn ghost" data-act="masivo-cambiar" data-id="${esc(c.id)}" data-valor="${c.estado === 'activo' ? 'detener' : 'seguir'}">${c.estado === 'activo' ? 'Detener' : 'Seguir'}</button>`}</div>`
+    })
+    .join('')
+}
+
+async function programarMasivo() {
+  const texto = $('#masivoTexto').value.trim()
+  const inicio = inicioMasivo()
+  const n = masivo.ids.size
+  if (!texto || !n) return
+  const otro = masivo.lista.find((c) => c.estado === 'activo')
+  const aviso = otro ? `Ojo: ya hay un mensaje masivo en curso${otro.por ? ` de ${otro.por.nombre}` : ''}. Este se suma y puede llegarle a la misma gente.\n\n` : ''
+  const ok = await confirmar(`${aviso}${texto}\n\nEmpieza ${inicio ? fmtMasivo(inicio) : 'ahora'} y el último sale ${fmtMasivo(finMasivo(n, Math.max(inicio || 0, Date.now())))}, aproximadamente. Elegí solo gente que ya habló con la concesionaria: si muchos lo marcan como spam, WhatsApp puede bloquear el número.`, { titulo: `¿Mandar este mensaje a ${fmtNum(n)} ${n === 1 ? 'chat' : 'chats'}?`, aceptar: inicio ? 'Programar' : 'Enviar' })
+  if (!ok) return
+  const errEl = $('#masivoErr')
+  errEl.hidden = true
+  $('#masivoOk').disabled = true
+  try {
+    await api('/api/masivos', { method: 'POST', json: { texto, destinos: [...masivo.ids], inicio } })
+    masivo.ids.clear()
+    $('#masivoTexto').value = ''
+    $('#masivoInicio').value = ''
+    masivo.programar = false
+    $('#masivoDlg').scrollTop = 0
+    toast(inicio ? 'Programado. El avance se ve arriba.' : 'Ya empezó a salir. El avance se ve arriba.')
+  } catch (err) {
+    errEl.textContent = err.message
+    errEl.hidden = false
+  }
+  renderMasivo()
+}
+
 /** "Escribirle" desde un contacto recibido: abre (o crea) el chat con ese número. */
 async function escribirleA(telefono, texto = '') {
   try {
@@ -4861,6 +4985,10 @@ function conectarEventos() {
   })
   es.addEventListener('importacion', (e) => avanceRespaldo(JSON.parse(e.data)))
   es.addEventListener('exportacion', (e) => avanceDescarga(JSON.parse(e.data)))
+  es.addEventListener('masivos', (e) => {
+    Object.assign(masivo, JSON.parse(e.data))
+    if ($('#masivoDlg').open) renderMasivosActivos()
+  })
   es.addEventListener('respuestas', (e) => {
     respuestas = JSON.parse(e.data)
     if ($('#respuestasDlg').open && $('#respuestaForm').hidden) renderRespuestas()
@@ -4952,13 +5080,19 @@ document.addEventListener('click', async (e) => {
     return reaccionar(id, emo.dataset.emoji)
   }
   if (emo) return ponerEmoji(emo.dataset.emoji)
-  const t = e.target.closest('[data-chat],[data-filter],[data-play],[data-seek],[data-ver],[data-view],[data-act],[data-pref],[data-descargar],[data-opciones],[data-reaccionar],[data-cita],[data-velocidad],[data-revelar],[data-chat-act],[data-persona],[data-info-tab],[data-res],[data-fwd],[data-bajar],[data-salida-act],[data-mencion],[data-contacto-fila],[data-producto],[data-rapida],[data-rapida-editar],[data-rapida-borrar],[data-escribirle],[data-catalogo-enviar],[data-copiar]')
+  const t = e.target.closest('[data-chat],[data-filter],[data-play],[data-seek],[data-ver],[data-view],[data-act],[data-pref],[data-descargar],[data-opciones],[data-reaccionar],[data-cita],[data-velocidad],[data-revelar],[data-chat-act],[data-persona],[data-info-tab],[data-res],[data-fwd],[data-bajar],[data-salida-act],[data-mencion],[data-contacto-fila],[data-masivo-fila],[data-producto],[data-rapida],[data-rapida-editar],[data-rapida-borrar],[data-escribirle],[data-catalogo-enviar],[data-copiar]')
   if (!t) {
     if (e.target.id === 'lightbox' || e.target.classList?.contains('lb-zona')) cerrarVisor()
     return
   }
   if (t.dataset.mencion) return ponerMencion(t.dataset.mencion, t.dataset.nombre)
   if (t.dataset.contactoFila) return alternarContacto(t.dataset.contactoFila)
+  if (t.dataset.masivoFila) {
+    const id = t.dataset.masivoFila
+    if (!masivo.ids.delete(id)) masivo.ids.add(id)
+    renderMasivo()
+    return $(`[data-masivo-fila="${CSS.escape(id)}"]`)?.focus()
+  }
   if (t.dataset.producto) return mandarProducto(t)
   if (t.dataset.rapida) return usarRespuesta(t.dataset.rapida)
   if (t.dataset.rapidaEditar) return mostrarFormRespuesta(respuestas?.find((r) => r.id === t.dataset.rapidaEditar) || null)
@@ -5288,6 +5422,38 @@ document.addEventListener('click', async (e) => {
       $('#dlgNuevo').showModal()
       break
     case 'cerrar-dlg': $('#dlgNuevo').close(); break
+    case 'masivo': await abrirMasivo(); break
+    case 'cerrar-masivo': $('#masivoDlg').close(); break
+    case 'masivo-tipo':
+      masivo.grupos = t.dataset.valor === 'grupos'
+      renderMasivo()
+      break
+    case 'masivo-cuando':
+      masivo.programar = t.dataset.valor === 'programar'
+      renderMasivo()
+      if (masivo.programar) $('#masivoInicio').focus()
+      break
+    case 'masivo-todos':
+      for (const c of chatsDelMasivo()) masivo.ids.add(c.id)
+      renderMasivo()
+      break
+    case 'masivo-ultimos':
+      masivo.ids = new Set(chatsDelMasivo().slice(0, Number(t.dataset.valor)).map((c) => c.id))
+      renderMasivo()
+      break
+    case 'masivo-ninguno':
+      masivo.ids.clear()
+      renderMasivo()
+      break
+    case 'masivo-cambiar':
+      t.disabled = true
+      try {
+        await api(`/api/masivos/${enc(t.dataset.id)}/${t.dataset.valor}`, { method: 'POST' })
+      } catch (err) {
+        toast(err.message)
+        t.disabled = false
+      }
+      break
     case 'volver':
       // En el celular "Volver" cierra el chat de verdad: si no, seguía contando como abierto
       // (marcaba leído lo que llegaba y les decía a los demás que había alguien mirando).
@@ -5405,6 +5571,10 @@ document.addEventListener('submit', async (e) => {
     e.preventDefault()
     return guardarRespuesta()
   }
+  if (e.target.id === 'masivoForm') {
+    e.preventDefault()
+    return programarMasivo()
+  }
   if (e.target.id === 'formNuevo') {
     e.preventDefault()
     const errEl = $('#nuevoErr')
@@ -5429,6 +5599,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'search') alBuscar(e.target.value)
   if (e.target.id === 'fwdBuscar') renderReenviar(e.target.value)
   if (e.target.id === 'contactoBuscar') renderContactos()
+  if (e.target.id === 'masivoBuscar' || e.target.id === 'masivoInicio') renderMasivo()
   if (e.target.id === 'contactoTel') syncContactoEnviar()
   if (e.target.id === 'catalogoBuscar') renderCatalogo()
   if (e.target.id === 'respuestasBuscar') renderRespuestas()

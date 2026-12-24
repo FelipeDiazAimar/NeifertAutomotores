@@ -291,9 +291,12 @@ uso automatizado o masivo. El uso de Neifert (atención 1 a 1, ~60 mensajes por 
 escrito por personas) es de riesgo bajo. Para mantenerlo así:
 
 **Qué no hacer**
-- Envíos masivos o difusiones desde el panel (no hay función para eso, y no agregarla).
+- Envíos masivos por fuera de "Mensaje masivo" (el megáfono de la Bandeja, para todo usuario que puede escribir).
+  Esa función baja el riesgo, no lo elimina: manda de a uno cada 45 a 105 s, con una pausa de 4 a
+  7 min cada 15 (unas 3 h para 120), de 9 a 21 h y sin tope de chats (unos 450 por día), solo a chats que ya existen. Se frena sola con
+  un 403 o con 3 errores seguidos. El ritmo está en `RITMO` (`servidor/src/masivos.js`): no acelerarlo.
 - Escribirles primero, en cantidad, a números que nunca hablaron con la concesionaria.
-- Mandar el mismo texto a muchos chats seguidos.
+- Mandar a mano el mismo texto a muchos chats seguidos.
 - Vincular la misma sesión en dos PC (los 440 repetidos se ven sospechosos).
 - Pasar más de 14 días sin abrir WhatsApp en el celular.
 
